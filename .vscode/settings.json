@@ -1,0 +1,27 @@
+{
+  "files.eol": "\n",
+  "editor.formatOnSave": false, // TODO: Set to true once formatting is complete
+  "python.defaultInterpreterPath": "${workspaceFolder}/.venv",
+  "[python]": {
+    "editor.defaultFormatter": "charliermarsh.ruff",
+    "editor.tabSize": 4
+  },
+  "[javascript]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  },
+  "[javascriptreact]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  },
+  "[css]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  },
+  "[json]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  },
+  "[html]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  },
+  // TODO: Might want to extract backend and frontend npm to repo root
+  "prettier.prettierPath": "./frontend/node_modules/prettier",
+  "prettier.requireConfig": true
+}
