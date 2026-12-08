@@ -11,7 +11,7 @@ def analyse(path):
         "filename": os.path.basename(path),
         "sizeBytes": os.path.getsize(path),
         "manipulated": score >= 50,  # True = artificial RIR
-        "score": score,  
+        "score": score,
     }
 
 
