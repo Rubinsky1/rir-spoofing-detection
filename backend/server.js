@@ -5,7 +5,7 @@ const path = require('path');
 const { execFile } = require('child_process');
 
 const PORT = process.env.PORT || 3001;
-const PYTHON = process.env.PYTHON || 'python3';
+const PYTHON = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
 const SCRIPT = path.join(__dirname, '..', 'analysis', 'analyse.py');
 const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
 
