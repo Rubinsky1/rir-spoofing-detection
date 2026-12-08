@@ -21,7 +21,6 @@
   "[html]": {
     "editor.defaultFormatter": "esbenp.prettier-vscode"
   },
-  // TODO: Might want to extract backend and frontend npm to repo root
-  "prettier.prettierPath": "./frontend/node_modules/prettier",
+  "prettier.prettierPath": "./node_modules/prettier",
   "prettier.requireConfig": true
 }
