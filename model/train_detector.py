@@ -1,4 +1,5 @@
 import glob
+import math
 import os
 
 import numpy as np
@@ -21,35 +22,30 @@ EPOCHS = 15
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
-# Preprare dataset by labeling them
-class RIRSpoofDataset(Dataset):
-    def __init__(self, real_dir, spoof_dir):
-        self.files = []
-        self.labels = []
+class InvalidAudioError(ValueError):
+    """Audio cannot be meaningfully processed by the detector."""
 
-        for f in sorted(glob.glob(os.path.join(real_dir, "*.wav"))):
-            self.files.append(f)
-            self.labels.append(0)  # Recordings with real RIR: Negative
 
-        for f in sorted(glob.glob(os.path.join(spoof_dir, "*.wav"))):
-            self.files.append(f)
-            self.labels.append(
-                1
-            )  # Recordings dry speech convolved with RIR (Spoofed): Positive
-
+class AudioPreprocessor:
+    def __init__(self):
         # set up mel spectogram
         self.mel_spectrogram = torchaudio.transforms.MelSpectrogram(
             sample_rate=SAMPLE_RATE, n_fft=1024, hop_length=256, n_mels=64
         )
         self.amplitude_to_db = torchaudio.transforms.AmplitudeToDB()
 
-    def __len__(self):
-        return len(self.files)
-
     # preprocessing data: obtain the log-mel spectogram
-    def _load_and_preprocess(self, path):
+    def __call__(self, path):
+        try:
+            audio, sr = sf.read(path, dtype="float32")
+        except (sf.LibsndfileError, ValueError, OSError) as exc:
+            raise InvalidAudioError("Cannot read audio file") from exc
 
-        audio, sr = sf.read(path, dtype="float32")
+        if audio.size == 0 or not np.isfinite(audio).all():
+            raise InvalidAudioError(
+                "Audio is empty or contains non-finite samples"
+            )
+
         if audio.ndim > 1:
             audio = np.mean(audio, axis=1)
 
@@ -68,10 +64,36 @@ class RIRSpoofDataset(Dataset):
             waveform = waveform[:, :NUM_SAMPLES]
 
         # Obtain Log Mel spectrogram and normalize spect
+        # The checkpoint was trained with these exact feature transforms.
         spec = self.mel_spectrogram(waveform)
         log_spec = self.amplitude_to_db(spec)
         log_spec = (log_spec - log_spec.mean()) / (log_spec.std() + 1e-6)
         return log_spec
+
+
+# Prepare dataset by labeling them.
+class RIRSpoofDataset(Dataset):
+    def __init__(self, real_dir, spoof_dir):
+        self.files = []
+        self.labels = []
+
+        for f in sorted(glob.glob(os.path.join(real_dir, "*.wav"))):
+            self.files.append(f)
+            self.labels.append(0)  # Recordings with real RIR: Negative
+
+        for f in sorted(glob.glob(os.path.join(spoof_dir, "*.wav"))):
+            self.files.append(f)
+            self.labels.append(
+                1
+            )  # Recordings dry speech convolved with RIR: Positive
+
+        self.preprocessor = AudioPreprocessor()
+
+    def __len__(self):
+        return len(self.files)
+
+    def _load_and_preprocess(self, path):
+        return self.preprocessor(path)
 
     # used when data is loaded in
     def __getitem__(self, idx):
@@ -169,20 +191,30 @@ def train_model(train_real, train_spoof, test_real, test_spoof):
     return model
 
 
-# used for testing the model out after training
-def predict_audio(model, audio_path):
+def predict_spoof_score(model, audio_path):
+    """Return the sigmoid spoof score in [0, 1], not a calibrated probability."""
+
     model.eval()
-    dataset_helper = RIRSpoofDataset(".", ".")
-    spec = (
-        dataset_helper._load_and_preprocess(audio_path).unsqueeze(0).to(device)
-    )
+    model_device = next(model.parameters()).device
 
     # freeze the weights
-    with torch.no_grad():
-        logit = model(spec)
-        prob = torch.sigmoid(logit).item()
+    with torch.inference_mode():
+        spec = AudioPreprocessor()(audio_path)
+        if not torch.isfinite(spec).all() or spec.std().item() == 0:
+            raise InvalidAudioError("Audio has no usable spectral variation")
 
-    # TODO tune this
+        logit = model(spec.unsqueeze(0).to(model_device))
+        score = torch.sigmoid(logit).item()
+
+    if not math.isfinite(score):
+        raise RuntimeError("Detector produced a non-finite score")
+
+    return score
+
+
+# Preserve the original terminal interface for manual testing.
+def predict_audio(model, audio_path):
+    prob = predict_spoof_score(model, audio_path)
     if prob >= 0.5:
         print(f"Result: POSITIVE (spoofed) | Confidence: {prob * 100:.2f}%")
     else:
