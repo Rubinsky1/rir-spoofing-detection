@@ -34,11 +34,11 @@ Run these commands from the root:
 ```bash
 npm run build
 npm run format:check
-uv run --locked --extra cpu ruff check analysis model
-uv run --locked --extra cpu mypy
+uv run --no-sync ruff check analysis model
+uv run --no-sync mypy
 ```
 
-Use `npm run format` and `uv run --locked --extra cpu ruff format analysis model` to format code. Commit lockfiles when dependencies change. npm workspaces share one root `package-lock.json`; add frontend packages with `npm install <package> --workspace frontend`.
+Use `npm run format` and `uv run --no-sync ruff format analysis model` to format code. These commands use the already-synced Python environment (CPU or CUDA). Commit lockfiles when dependencies change. npm workspaces share one root `package-lock.json`; add frontend packages with `npm install <package> --workspace frontend`.
 
 ## Model training (optional)
 
