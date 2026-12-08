@@ -75,7 +75,7 @@ uv run --locked --extra cu126 python -u prepare_data.py
 uv run --locked --extra cu126 python -u train_detector.py
 ```
 
-The CPU and CUDA extras are mutually exclusive. Switching extras changes the project environment; do not switch while training is running. The backend uses the environment already installed by `uv sync`. The CUDA extra targets the reported training PyTorch 2.9.1 build; matching TorchAudio 2.9.1 is proposed pending confirmation.
+The CPU and CUDA extras are mutually exclusive. Switching extras changes the project environment; do not switch while training is running. The backend uses the environment already installed by `uv sync`. The CUDA extra uses PyTorch 2.14.1 and TorchAudio 2.11.0. Validate it against the original PyTorch 2.9.1 training environment and existing checkpoint.
 
 Training saves the best checkpoint as `model/rir_spoof_detector.pth`. Keep it and the datasets outside Git; obtain the existing checkpoint from the team if needed.
 
