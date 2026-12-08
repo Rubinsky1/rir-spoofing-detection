@@ -34,11 +34,11 @@ Run these commands from the root:
 ```bash
 npm run build
 npm run format:check
-uv run --locked --extra cpu ruff check analysis model
-uv run --locked --extra cpu mypy
+uv run --no-sync ruff check analysis model
+uv run --no-sync mypy
 ```
 
-Use `npm run format` and `uv run --locked --extra cpu ruff format analysis model` to format code. Commit lockfiles when dependencies change. npm workspaces share one root `package-lock.json`; add frontend packages with `npm install <package> --workspace frontend`.
+Use `npm run format` and `uv run --no-sync ruff format analysis model` to format code. These commands use the already-synced Python environment (CPU or CUDA). Commit lockfiles when dependencies change. npm workspaces share one root `package-lock.json`; add frontend packages with `npm install <package> --workspace frontend`.
 
 ## Model training (optional)
 
@@ -59,25 +59,44 @@ Check that `VOiCES_devkit_unzip/VOiCES_devkit/references/train_index.csv` exists
 
 ### Training
 
-From `model/`, for CPU training:
+From `model/`, for CPU training (sync once before running):
 
 ```bash
-uv run --locked --extra cpu python -u prepare_data.py
-uv run --locked --extra cpu python -u train_detector.py
+uv sync --locked --extra cpu
+uv run --no-sync python -u prepare_data.py
+uv run --no-sync python -u train_detector.py
 ```
 
 For NVIDIA GPU training on x86-64 Linux or Windows, use the CUDA 12.6 extra instead (requires a compatible NVIDIA driver):
 
 ```bash
 uv sync --locked --extra cu126
-uv run --locked --extra cu126 python -c "import torch; print(torch.__version__, torch.version.cuda); assert torch.cuda.is_available()"
-uv run --locked --extra cu126 python -u prepare_data.py
-uv run --locked --extra cu126 python -u train_detector.py
+uv run --no-sync python -c "import torch; print(torch.__version__, torch.version.cuda); assert torch.cuda.is_available()"
+uv run --no-sync python -u prepare_data.py
+uv run --no-sync python -u train_detector.py
 ```
 
-The CPU and CUDA extras are mutually exclusive. Switching extras changes the project environment; do not switch while training is running. The backend uses the environment already installed by `uv sync`. The CUDA extra targets the reported training PyTorch 2.9.1 build; matching TorchAudio 2.9.1 is proposed pending confirmation.
+The CPU and CUDA extras are mutually exclusive. Switching extras changes the project environment; do not switch while training is running. The backend uses the environment already installed by `uv sync`. The CUDA extra uses PyTorch 2.14.1 and TorchAudio 2.11.0. Validate it against the original PyTorch 2.9.1 training environment and existing checkpoint.
 
 Training saves the best checkpoint as `model/rir_spoof_detector.pth`. Keep it and the datasets outside Git; obtain the existing checkpoint from the team if needed.
+
+### University compute (LIACS, optional)
+
+Prefer an available [LIACS student workstation (LLW)](https://rel.liacs.nl/LLW) with an NVIDIA GPU. Use a larger [REL compute server](https://rel.liacs.nl/compute) only if additional resources are needed. See the [SSH access guide](https://rel.liacs.nl/general/ssh-access) for connecting remotely. Check `w` on student workstations and `nvidia-smi` before running experiments; follow the REL fair-use rules.
+
+Clone or transfer the desired Git revision into `/local/$USER/` (or `/scratch/$USER/` where available). Check free space and `uv cache dir`; keep the repository and environment on the same filesystem as the shared cache. Avoid storing large datasets or environments in the quota-limited home directory.
+
+From the repository root, select one available GPU (for example GPU 0) and install the locked training environment:
+
+```bash
+export CUDA_VISIBLE_DEVICES=0
+uv sync --locked --extra cu126 --no-dev
+uv run --no-sync python -c "import torch; print(torch.__version__, torch.version.cuda); assert torch.cuda.is_available(); print(torch.cuda.get_device_name(0)); print(torch.ones(1, device='cuda'))"
+```
+
+uv uses the project's Python 3.13 default; a separate CUDA toolkit or preinstalled PyTorch module is normally unnecessary with the CUDA wheels. The NVIDIA driver must be compatible. After a successful GPU check, use the training commands above from `model/` without repeating `uv sync`. Node.js is not needed for training.
+
+Only download datasets when needed and sufficient space is available. Use SLURM on scheduled nodes. Local storage is temporary and not backed up: save checkpoints and results elsewhere, record the Git revision, data/split and training settings, and clean up unused files.
 
 ## Repository structure
 
