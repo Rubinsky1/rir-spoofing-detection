@@ -1,0 +1,67 @@
+[project]
+name = "rir-spoofing-detection"
+version = "0.1.0"
+description = "Acoustic room impulse response spoofing detection"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+  # TODO: Verify version compatibility further
+  "numpy >=2.5.5,<3",
+  "pandas >=3.1.2,<4",
+  "scipy >=1.18.1,<2",
+  "soundfile >=0.14.0,<1",
+]
+
+[project.optional-dependencies]
+cpu = ["torch >=2.15.0,<3", "torchaudio >=2.11.1,<3"]
+# CUDA 12.6 upgrade candidate; verify checkpoint and GPU behavior first.
+cu126 = [
+  "torch ==2.14.1; (sys_platform == 'linux' and platform_machine == 'x86_64') or (sys_platform == 'win32' and platform_machine == 'AMD64')",
+  "torchaudio ==2.11.0; (sys_platform == 'linux' and platform_machine == 'x86_64') or (sys_platform == 'win32' and platform_machine == 'AMD64')",
+]
+# TODO: Might want to include different cuda installs (and possibly rocm?)
+
+[dependency-groups]
+dev = ["mypy >=2.4.1,<3", "ruff >=0.17.6,<1"]
+# TODO: Check for extra type stubs
+
+[tool.uv]
+package = false
+prerelease = "disallow"
+conflicts = [[{ extra = "cpu" }, { extra = "cu126" }]]
+
+[tool.uv.sources]
+torch = [
+  { index = "pytorch-cpu", extra = "cpu", marker = "sys_platform != 'darwin'" },
+  { index = "pytorch-cu126", extra = "cu126", marker = "(sys_platform == 'linux' and platform_machine == 'x86_64') or (sys_platform == 'win32' and platform_machine == 'AMD64')" },
+]
+torchaudio = [
+  { index = "pytorch-cpu", extra = "cpu", marker = "sys_platform != 'darwin'" },
+  { index = "pytorch-cu126", extra = "cu126", marker = "(sys_platform == 'linux' and platform_machine == 'x86_64') or (sys_platform == 'win32' and platform_machine == 'AMD64')" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true
+
+[tool.ruff]
+target-version = "py312"
+line-length = 80
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["analysis", "model"]
+check_untyped_defs = true
+warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+module = ["soundfile", "soundfile.*", "scipy", "scipy.*", "pandas", "pandas.*"]
+ignore_missing_imports = true

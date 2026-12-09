@@ -1,0 +1,25 @@
+* text=auto eol=lf
+
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Audio, model checkpoints and archives must not undergo line-ending conversion
+
+*.wav binary
+*.flac binary
+*.mp3 binary
+*.ogg binary
+*.m4a binary
+
+*.pth binary
+*.pt binary
+*.ckpt binary
+
+*.npy binary
+*.npz binary
+
+*.zip binary
+
+*.png binary
+*.jpg binary
+*.pdf binary

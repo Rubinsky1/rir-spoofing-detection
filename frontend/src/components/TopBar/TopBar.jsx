@@ -1,4 +1,4 @@
-import styles from './TopBar.module.css';
+import styles from "./TopBar.module.css";
 
 export default function TopBar() {
   return (

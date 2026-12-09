@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState } from "react";
 
 const BUCKETS = 900;
 
@@ -25,9 +25,15 @@ export function useWaveform(file) {
           }
           peaks[i] = max;
         }
-        if (!cancelled) setState({ peaks, duration: decoded.duration, error: null });
+        if (!cancelled)
+          setState({ peaks, duration: decoded.duration, error: null });
       } catch {
-        if (!cancelled) setState({ peaks: null, duration: 0, error: 'Waveform niet beschikbaar' });
+        if (!cancelled)
+          setState({
+            peaks: null,
+            duration: 0,
+            error: "Waveform niet beschikbaar",
+          });
       } finally {
         ctx.close();
       }

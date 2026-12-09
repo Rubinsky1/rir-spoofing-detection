@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import styles from './Pickup.module.css';
+import { useRef, useState } from "react";
+import styles from "./Pickup.module.css";
 
 // Bestandskiezer: groot in het midden als er nog geen bestanden zijn, compact als knop erna.
 export default function Pickup({ onFiles, compact = false }) {
@@ -7,7 +7,9 @@ export default function Pickup({ onFiles, compact = false }) {
   const [dragging, setDragging] = useState(false);
 
   const handleFiles = (fileList) => {
-    const files = Array.from(fileList ?? []).filter((f) => f.type.startsWith('audio/'));
+    const files = Array.from(fileList ?? []).filter(
+      (f) => f.type.startsWith("audio/") || /\.wav$/i.test(f.name),
+    );
     if (files.length) onFiles(files);
   };
 
@@ -15,12 +17,12 @@ export default function Pickup({ onFiles, compact = false }) {
     <input
       ref={inputRef}
       type="file"
-      accept="audio/*"
+      accept="audio/*,.wav"
       multiple
       hidden
       onChange={(e) => {
         handleFiles(e.target.files);
-        e.target.value = '';
+        e.target.value = "";
       }}
     />
   );
@@ -28,7 +30,10 @@ export default function Pickup({ onFiles, compact = false }) {
   if (compact) {
     return (
       <>
-        <button className={styles.compact} onClick={() => inputRef.current.click()}>
+        <button
+          className={styles.compact}
+          onClick={() => inputRef.current.click()}
+        >
           Bestanden toevoegen
         </button>
         {input}
@@ -38,7 +43,7 @@ export default function Pickup({ onFiles, compact = false }) {
 
   return (
     <div
-      className={`${styles.pickup} ${dragging ? styles.dragging : ''}`}
+      className={`${styles.pickup} ${dragging ? styles.dragging : ""}`}
       onClick={() => inputRef.current.click()}
       onDragOver={(e) => {
         e.preventDefault();
@@ -52,7 +57,9 @@ export default function Pickup({ onFiles, compact = false }) {
       }}
     >
       <div className={styles.icon}>🎵</div>
-      <p className={styles.text}>Sleep één of meerdere audiobestanden hierheen</p>
+      <p className={styles.text}>
+        Sleep één of meerdere audiobestanden hierheen
+      </p>
       <span className={styles.button}>Upload audio</span>
       {input}
     </div>

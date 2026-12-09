@@ -1,0 +1,11 @@
+import numpy as np
+
+
+def validation_speakers(speakers, seed=42):
+    speakers = sorted(set(str(speaker) for speaker in speakers))
+    if len(speakers) < 2:
+        raise ValueError(
+            "At least two speakers are needed for training and validation."
+        )
+    shuffled = np.random.default_rng(seed).permutation(speakers)
+    return set(shuffled[: max(1, len(speakers) // 5)])

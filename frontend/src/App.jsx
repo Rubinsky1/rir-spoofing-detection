@@ -1,11 +1,12 @@
-import TopBar from './components/TopBar/TopBar.jsx';
-import SessionBar from './components/SessionBar/SessionBar.jsx';
-import Sidebar from './components/Sidebar/Sidebar.jsx';
-import Pickup from './components/Pickup/Pickup.jsx';
-import Player from './components/Player/Player.jsx';
-import AnalyseButton from './components/AnalyseButton/AnalyseButton.jsx';
-import { useSessions } from './hooks/useSessions.js';
-import styles from './App.module.css';
+import TopBar from "./components/TopBar/TopBar.jsx";
+import SessionBar from "./components/SessionBar/SessionBar.jsx";
+import Sidebar from "./components/Sidebar/Sidebar.jsx";
+import Pickup from "./components/Pickup/Pickup.jsx";
+import Player from "./components/Player/Player.jsx";
+import AnalyseButton from "./components/AnalyseButton/AnalyseButton.jsx";
+import Recorder from "./components/Recorder/Recorder.jsx";
+import { useSessions } from "./hooks/useSessions.js";
+import styles from "./App.module.css";
 
 export default function App() {
   const {
@@ -20,7 +21,7 @@ export default function App() {
   } = useSessions();
 
   const { items } = activeSession;
-  const analysing = items.some((i) => i.status === 'analysing');
+  const analysing = items.some((i) => i.status === "analysing");
 
   return (
     <div className={styles.app}>
@@ -34,17 +35,30 @@ export default function App() {
           onRemove={removeSession}
         />
         <main className={items.length ? styles.mainFilled : styles.main}>
-          {items.length ? (
-            <div className={styles.workspace}>
-              <div className={styles.actions}>
-                <AnalyseButton
-                  analysing={analysing}
-                  count={items.length}
-                  onClick={() => analyseAll(activeSession)}
-                />
-                <Pickup compact onFiles={(f) => addFiles(activeSession.id, f)} />
-              </div>
-              {items.map((item) => (
+          <div
+            className={items.length ? styles.workspace : styles.emptyWorkspace}
+          >
+            <div className={styles.actions}>
+              {items.length > 0 && (
+                <>
+                  <AnalyseButton
+                    analysing={analysing}
+                    count={items.length}
+                    onClick={() => analyseAll(activeSession)}
+                  />
+                  <Pickup
+                    compact
+                    onFiles={(f) => addFiles(activeSession.id, f)}
+                  />
+                </>
+              )}
+              <Recorder
+                key={activeSession.id}
+                onFile={(file) => addFiles(activeSession.id, [file])}
+              />
+            </div>
+            {items.length ? (
+              items.map((item) => (
                 <Player
                   key={item.id}
                   file={item.file}
@@ -52,11 +66,11 @@ export default function App() {
                   error={item.error}
                   onRemove={() => removeItem(activeSession.id, item.id)}
                 />
-              ))}
-            </div>
-          ) : (
-            <Pickup onFiles={(f) => addFiles(activeSession.id, f)} />
-          )}
+              ))
+            ) : (
+              <Pickup onFiles={(f) => addFiles(activeSession.id, f)} />
+            )}
+          </div>
         </main>
         <Sidebar items={items} />
       </div>

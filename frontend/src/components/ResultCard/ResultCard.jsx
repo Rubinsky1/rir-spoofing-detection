@@ -1,4 +1,4 @@
-import styles from './ResultCard.module.css';
+import styles from "./ResultCard.module.css";
 
 export default function ResultCard({ name, result }) {
   const { manipulated, score } = result;
@@ -7,19 +7,22 @@ export default function ResultCard({ name, result }) {
     <div className={styles.card}>
       <div className={styles.name}>{name}</div>
       <div className={styles.row}>
-        <span>Gemanipuleerd</span>
-        <strong className={manipulated ? styles.bad : styles.good}>{String(manipulated)}</strong>
+        <span>Voorspelling</span>
+        <strong className={manipulated ? styles.bad : styles.good}>
+          {manipulated ? "Spoofed" : "Real"}
+        </strong>
       </div>
       <div className={styles.row}>
-        <span>Score</span>
-        <strong>{score}%</strong>
+        <span>Modelscore (spoofing)</span>
+        <strong>{score.toFixed(1)}%</strong>
       </div>
       <div className={styles.bar}>
         <div
-          className={`${styles.fill} ${manipulated ? styles.fillBad : ''}`}
+          className={`${styles.fill} ${manipulated ? styles.fillBad : ""}`}
           style={{ width: `${score}%` }}
         />
       </div>
+      <small>Eerste vier seconden; geen gekalibreerde kans.</small>
     </div>
   );
 }

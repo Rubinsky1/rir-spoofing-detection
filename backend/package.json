@@ -1,10 +1,11 @@
 {
-  "name": "rir-spoofing-detection",
+  "name": "rir-spoofing-detection-backend",
   "version": "0.1.0",
   "description": "Interface voor audio-analyse (RIR spoofing detectie)",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "uv run --no-sync node server.js"
   },
-  "license": "ISC"
+  "license": "ISC",
+  "private": true
 }

@@ -1,0 +1,5 @@
+**/dist/
+**/package-lock.json
+
+# Keep the existing compact CSS formatting for now.
+**/*.css
