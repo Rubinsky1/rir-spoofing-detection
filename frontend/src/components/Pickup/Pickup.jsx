@@ -34,7 +34,7 @@ export default function Pickup({ onFiles, compact = false }) {
           className={styles.compact}
           onClick={() => inputRef.current.click()}
         >
-          Bestanden toevoegen
+          Add files
         </button>
         {input}
       </>
@@ -58,7 +58,7 @@ export default function Pickup({ onFiles, compact = false }) {
     >
       <div className={styles.icon}>🎵</div>
       <p className={styles.text}>
-        Sleep één of meerdere audiobestanden hierheen
+        Drag one or more audio files here
       </p>
       <span className={styles.button}>Upload audio</span>
       {input}

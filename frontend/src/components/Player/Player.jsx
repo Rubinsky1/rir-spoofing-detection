@@ -4,9 +4,9 @@ import { useWaveform } from "../../hooks/useWaveform.js";
 import styles from "./Player.module.css";
 
 const STATUS_LABEL = {
-  analysing: "Analyseren…",
-  done: "Geanalyseerd",
-  error: "Fout",
+  analysing: "Analysing…",
+  done: "Analysed",
+  error: "Error",
 };
 
 export default function Player({ file, status, error, onRemove }) {
@@ -33,7 +33,7 @@ export default function Player({ file, status, error, onRemove }) {
         )}
         <button
           className={styles.remove}
-          title="Verwijderen"
+          title="Remove"
           onClick={onRemove}
         >
           ×

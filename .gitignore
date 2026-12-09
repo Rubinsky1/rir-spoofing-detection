@@ -332,3 +332,6 @@ pyrightconfig.json
 # End of https://www.toptal.com/developers/gitignore/api/node,python,visualstudiocode
 
 # User-specific files
+VOiCES_devkit/
+dataset_voices
+
