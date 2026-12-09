@@ -1,8 +1,6 @@
 import argparse
 import csv
-import glob
 import math
-import os
 from pathlib import Path
 
 import numpy as np
@@ -13,16 +11,16 @@ import torch.optim as optim
 import torchaudio
 from torch.utils.data import DataLoader, Dataset, Subset
 
-if __package__:
+if __package__:  # TODO: Check this requirement
+    from .config import DATASET_DIR, MODEL_DIR, SAMPLE_RATE
     from .splits import validation_speakers
 else:
+    from config import DATASET_DIR, MODEL_DIR, SAMPLE_RATE
     from splits import validation_speakers
 
 # sound data sample configs
-SAMPLE_RATE = 16000
 DURATION = 4  # seconds
 NUM_SAMPLES = SAMPLE_RATE * DURATION
-ROOT_DIR = Path(__file__).resolve().parents[1]
 
 # Model configs
 BATCH_SIZE = 16
@@ -121,11 +119,11 @@ class RIRSpoofDataset(Dataset):
         self.files = []
         self.labels = []
 
-        for f in sorted(glob.glob(os.path.join(real_dir, "*.wav"))):
+        for f in sorted(Path(real_dir).glob("*.wav")):
             self.files.append(f)
             self.labels.append(0)  # Recordings with real RIR: Negative
 
-        for f in sorted(glob.glob(os.path.join(spoof_dir, "*.wav"))):
+        for f in sorted(Path(spoof_dir).glob("*.wav")):
             self.files.append(f)
             self.labels.append(
                 1
@@ -178,7 +176,7 @@ class RIRSpoofDetector(nn.Module):
 
 
 def speaker_split_indices(dataset, metadata_path, seed=42):
-    with open(metadata_path, newline="", encoding="utf-8") as file:
+    with Path(metadata_path).open(newline="", encoding="utf-8") as file:
         rows = list(csv.DictReader(file))
     speakers_by_file = {}
     for row in rows:
@@ -234,7 +232,7 @@ def train_model(
     test_real,
     test_spoof,
     epochs=EPOCHS,
-    output=ROOT_DIR / "model" / "rir_spoof_detector_robust.pth",
+    output=MODEL_DIR / "rir_spoof_detector_robust.pth",
     initial_weights=None,
 ):
     if epochs < 1:
@@ -389,17 +387,13 @@ def main():
     parser.add_argument("--epochs", type=int, default=EPOCHS)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--init-weights", type=Path)
-    parser.add_argument(
-        "--dataset-dir",
-        type=Path,
-        default=ROOT_DIR / "model" / "dataset_voices",
-    )
+    parser.add_argument("--dataset-dir", type=Path, default=DATASET_DIR)
     args = parser.parse_args()
     train_model(
-        train_real=args.dataset_dir / "train/real",
-        train_spoof=args.dataset_dir / "train/spoofed",
-        test_real=args.dataset_dir / "test/real",
-        test_spoof=args.dataset_dir / "test/spoofed",
+        train_real=args.dataset_dir / "train" / "real",
+        train_spoof=args.dataset_dir / "train" / "spoofed",
+        test_real=args.dataset_dir / "test" / "real",
+        test_spoof=args.dataset_dir / "test" / "spoofed",
         epochs=args.epochs,
         output=args.output,
         initial_weights=args.init_weights,

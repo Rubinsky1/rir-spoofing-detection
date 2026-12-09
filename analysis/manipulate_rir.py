@@ -1,13 +1,12 @@
 import math
-import os
 import sys
-from pathlib import Path
 
 import numpy as np
 import soundfile as sf
 from scipy.signal import resample_poly
 
-from model.prepare_data import SAMPLE_RATE, VOICES_DIR, create_spoofed, load_rir
+from model.config import SAMPLE_RATE, VOICES_DIR, environment_path
+from model.prepare_data import create_spoofed, load_rir
 
 MAX_UPLOAD_BYTES = 100 * 1024 * 1024
 
@@ -27,7 +26,7 @@ def manipulate(input_path, output_path):
             audio, SAMPLE_RATE // divisor, sample_rate // divisor
         )
 
-    voices_dir = Path(os.environ.get("VOICES_DIR", str(VOICES_DIR)))
+    voices_dir = environment_path("VOICES_DIR", VOICES_DIR)
     rir = load_rir("rm1", 1, voices_dir=voices_dir)
     if not rir.size or not np.isfinite(rir).all() or not np.any(rir):
         raise ValueError("The VOiCES RIR contains no usable audio.")

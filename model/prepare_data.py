@@ -6,12 +6,12 @@ import pandas as pd
 import soundfile as sf
 from scipy.signal import fftconvolve
 
-# We use 16000 Hz samples
-# all data we will be using for real recordings and RIRs we use to make spoofed recordings
-SAMPLE_RATE = 16000
-MODEL_DIR = Path(__file__).resolve().parent
-VOICES_DIR = MODEL_DIR.parent / "VOiCES_devkit"
-OUTPUT_DIR = MODEL_DIR / "dataset_voices"
+if __package__:  # TODO: Check this requirement
+    from .config import DATASET_DIR, SAMPLE_RATE, VOICES_DIR
+else:
+    from config import DATASET_DIR, SAMPLE_RATE, VOICES_DIR
+
+OUTPUT_DIR = DATASET_DIR
 
 
 # Extract the rirs by taking the transient and reverb tail of the voices dataset RIRs

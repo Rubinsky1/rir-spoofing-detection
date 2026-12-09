@@ -1,18 +1,15 @@
 import json
-import os
 import sys
 from pathlib import Path
 
 import torch
 
+from model.config import DEFAULT_CHECKPOINT, environment_path
 from model.train_detector import (
     InvalidAudioError,
     RIRSpoofDetector,
     predict_spoof_score,
 )
-
-ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_CHECKPOINT = ROOT / "rir_spoof_detector.pth"
 
 
 class CheckpointError(RuntimeError):
@@ -20,9 +17,7 @@ class CheckpointError(RuntimeError):
 
 
 def load_detector():
-    checkpoint = Path(os.environ.get("RIR_CHECKPOINT", str(DEFAULT_CHECKPOINT)))
-    if not checkpoint.is_absolute():
-        checkpoint = ROOT / checkpoint
+    checkpoint = environment_path("RIR_CHECKPOINT", DEFAULT_CHECKPOINT)
 
     model = RIRSpoofDetector()
 
@@ -40,13 +35,14 @@ def load_detector():
 
 
 def analyse(path):
+    path = Path(path)
     model = load_detector()
 
     score = predict_spoof_score(model, path)
 
     return {
-        "filename": os.path.basename(path),
-        "sizeBytes": os.path.getsize(path),
+        "filename": path.name,
+        "sizeBytes": path.stat().st_size,
         "manipulated": score >= 0.5,
         "score": score * 100,
     }
