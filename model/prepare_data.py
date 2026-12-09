@@ -5,13 +5,15 @@ import soundfile as sf
 from scipy.signal import fftconvolve
 import numpy as np
 import pandas as pd
+from pathlib import Path
 
 
 # We use 16000 Hz samples
 #all data we will be using for real recordings and RIRs we use to make spoofed recordings
 SAMPLE_RATE = 16000
-VOICES_DIR = "VOiCES_devkit_unzip/VOiCES_devkit"
-OUTPUT_DIR = "dataset_voices"
+ROOT_DIR = Path(__file__).resolve().parent.parent
+VOICES_DIR = ROOT_DIR / "VOiCES_devkit"
+OUTPUT_DIR = ROOT_DIR / "dataset_voices"
 
 
 # Extract the rirs by taking the transient and reverb tail of the voices dataset RIRs
@@ -103,6 +105,13 @@ def create_spoofed(source, rir, target_length, real_audio):
 #and other irrelevant data
 
 print("loading VOiCES index files")
+
+for index in ("train_index.csv", "test_index.csv"):
+    index_path = VOICES_DIR / "references" / index
+    if not index_path.is_file():
+        raise FileNotFoundError(
+            f"Missing {index_path}. Extract the complete VOiCES devkit into {ROOT_DIR}."
+        )
 
 train_df = pd.read_csv(
     f"{VOICES_DIR}/references/train_index.csv"

@@ -11,7 +11,7 @@ export default function ResultCard({ name, result }) {
         <strong className={manipulated ? styles.bad : styles.good}>{String(manipulated)}</strong>
       </div>
       <div className={styles.row}>
-        <span>Score</span>
+        <span>Score spoofing</span>
         <strong>{score}%</strong>
       </div>
       <div className={styles.bar}>

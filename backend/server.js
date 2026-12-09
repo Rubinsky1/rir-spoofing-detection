@@ -5,7 +5,8 @@ const path = require('path');
 const { execFile } = require('child_process');
 
 const PORT = process.env.PORT || 3001;
-const PYTHON = process.env.PYTHON || 'python3';
+const venvPython = path.join(__dirname, '..', '.venv', process.platform === 'win32' ? 'Scripts' : 'bin', process.platform === 'win32' ? 'python.exe' : 'python');
+const PYTHON = process.env.PYTHON || (fs.existsSync(venvPython) ? venvPython : (process.platform === 'win32' ? 'python' : 'python3'));
 const SCRIPT = path.join(__dirname, '..', 'analysis', 'analyse.py');
 const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
 
@@ -23,7 +24,18 @@ async function analyse(buffer, filename) {
     await fs.promises.writeFile(file, buffer);
     const stdout = await new Promise((resolve, reject) => {
       execFile(PYTHON, [SCRIPT, file], { timeout: 120000 }, (err, out, stderr) => {
-        if (err) return reject(new Error(stderr.trim() || err.message));
+        if (err) {
+          if (out.trim()) {
+            let result;
+            try {
+              result = JSON.parse(out);
+            } catch {
+              return reject(new Error(`Invalid analysis response: ${out.trim()}`));
+            }
+            if (result.error) return reject(new Error(result.error));
+          }
+          return reject(new Error(stderr.trim() || err.message));
+        }
         resolve(out);
       });
     });
@@ -62,7 +74,7 @@ function handleAnalyse(req, res) {
       sendJson(res, 200, await analyse(Buffer.concat(chunks), filename));
     } catch (err) {
       console.error('Analysis failed:', err.message);
-      sendJson(res, 500, { error: 'Analysis failed' });
+      sendJson(res, 500, { error: `Analysis failed: ${err.message}` });
     }
   });
 }

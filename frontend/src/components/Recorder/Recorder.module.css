@@ -1,0 +1,7 @@
+.recorder { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.record, .stop { background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 10px 16px; font-size: 1rem; cursor: pointer; }
+.record:hover { border-color: var(--primary); }
+.stop { background: #b42318; border-color: #b42318; color: white; }
+.record:disabled { opacity: .6; cursor: wait; }
+.status { color: #b42318; }
+.error { color: #b42318; }
