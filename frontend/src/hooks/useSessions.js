@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { queueAnalysis } from "./analysisQueue";
 
 let counter = 0;
 
@@ -101,13 +102,17 @@ export function useSessions() {
         error: null,
       });
       try {
-        const response = await fetch("/api/analyse", {
-          method: "POST",
-          headers: { "X-Filename": encodeURIComponent(item.file.name) },
-          body: item.file,
+        const result = await queueAnalysis(async () => {
+          const response = await fetch("/api/analyse", {
+            method: "POST",
+            headers: { "X-Filename": encodeURIComponent(item.file.name) },
+            body: item.file,
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || "Analysis failed");
+
+          return data;
         });
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error || "Analysis failed");
 
         updateItem(sessionId, item.id, { status: "done", result: result });
       } catch (err) {
@@ -117,7 +122,7 @@ export function useSessions() {
     [updateItem],
   );
 
-  // Each item updates independently, even when requests finish out of order.
+  // Mark all queued items as analysing before sending requests one at a time.
   const analyseAll = useCallback(
     (session) =>
       Promise.all(
