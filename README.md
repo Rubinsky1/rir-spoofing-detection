@@ -77,7 +77,7 @@ uv run --no-sync python -m analysis.evaluate .temp/voices-small --csv .temp/voic
 
 The first command creates up to 20 matched real/spoofed pairs per split; the second reports predictions for the test split without retraining. Existing output directories and score CSVs are not overwritten. Choose new paths for repeated experiments. These scores are diagnostic, not independent test results, because the checkpoint's training/validation overlap is unknown.
 
-For full preparation, omit `--limit-per-split` and `--output-dir` to generate `model/dataset_voices`. Keep these assets outside Git. The default source path is `model/VOiCES_devkit_unzip/VOiCES_devkit`; use `--voices-dir` for any other location.
+For full preparation, omit `--limit-per-split` and `--output-dir` to generate `model/dataset_voices`. Keep these assets outside Git. The default source path is `model/VOiCES_devkit`; use `--voices-dir` for any other location.
 
 ### Training
 
