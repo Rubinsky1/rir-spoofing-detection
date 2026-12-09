@@ -1,3 +1,5 @@
+"""Load a checkpoint and expose single-file inference as JSON."""
+
 import json
 import sys
 from pathlib import Path
@@ -17,6 +19,8 @@ class CheckpointError(RuntimeError):
 
 
 def load_detector():
+    """Load the configured checkpoint on the CPU for inference."""
+
     checkpoint = environment_path("RIR_CHECKPOINT", DEFAULT_CHECKPOINT)
 
     model = RIRSpoofDetector()
@@ -35,6 +39,8 @@ def load_detector():
 
 
 def analyse(path):
+    """Return the file metadata, spoof score and binary prediction."""
+
     path = Path(path)
     model = load_detector()
 
@@ -49,10 +55,13 @@ def analyse(path):
 
 
 def main():
+    """Print JSON on success; report failures to stderr with an exit code."""
+
     if len(sys.argv) != 2:
         print("Usage: python -m analysis.analyse <audio_file>", file=sys.stderr)
         return 2
 
+    # The backend maps exit codes 2 and 3 to HTTP 400 and 503.
     try:
         print(json.dumps(analyse(sys.argv[1]), allow_nan=False))
     except InvalidAudioError as exc:
