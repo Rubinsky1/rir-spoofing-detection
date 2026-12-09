@@ -1,7 +1,6 @@
-"""CNN, audio preprocessing and training for RIR spoofing detection."""
+"""Train the RIR spoofing detector and evaluate the best checkpoint."""
 
 import argparse
-import math
 from pathlib import Path
 
 import torch
@@ -16,7 +15,6 @@ from model.dataset import (
     validate_test_split,
 )
 from model.detector import RIRSpoofDetector
-from model.preprocessing import AudioPreprocessor, InvalidAudioError
 
 BATCH_SIZE = 16
 EPOCHS = 15
@@ -164,37 +162,6 @@ def train_model(
         print(f"Test {mode}: real {real:.1%}, spoof {spoof:.1%}", flush=True)
 
     return model
-
-
-def predict_spoof_score(model, audio_path, mode="standard"):
-    """Return the sigmoid spoof score in [0, 1], not a calibrated probability."""
-
-    model.eval()
-    model_device = next(model.parameters()).device
-
-    # Inference does not need gradients or optimizer state.
-    with torch.inference_mode():
-        spec = AudioPreprocessor(mode)(audio_path)
-        if not torch.isfinite(spec).all() or spec.std().item() == 0:
-            raise InvalidAudioError("Audio has no usable spectral variation")
-
-        logit = model(spec.unsqueeze(0).to(model_device))
-        score = torch.sigmoid(logit).item()
-
-    if not math.isfinite(score):
-        raise RuntimeError("Detector produced a non-finite score")
-
-    return score
-
-
-def predict_audio(model, audio_path):
-    """Print the prediction for manual terminal-based checks."""
-
-    prob = predict_spoof_score(model, audio_path)
-    if prob >= 0.5:
-        print(f"Result: POSITIVE (spoofed) | Confidence: {prob * 100:.2f}%")
-    else:
-        print(f"Result: NEGATIVE (real) | Confidence: {(1 - prob) * 100:.2f}%")
 
 
 def main():

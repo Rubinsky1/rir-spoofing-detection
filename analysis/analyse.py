@@ -4,38 +4,8 @@ import json
 import sys
 from pathlib import Path
 
-import torch
-
-from model.config import DEFAULT_CHECKPOINT, environment_path
-from model.train_detector import (
-    InvalidAudioError,
-    RIRSpoofDetector,
-    predict_spoof_score,
-)
-
-
-class CheckpointError(RuntimeError):
-    """The detector checkpoint could not be loaded."""
-
-
-def load_detector():
-    """Load the configured checkpoint on the CPU for inference."""
-
-    checkpoint = environment_path("RIR_CHECKPOINT", DEFAULT_CHECKPOINT)
-
-    model = RIRSpoofDetector()
-
-    try:
-        state = torch.load(checkpoint, map_location="cpu", weights_only=True)
-        model.load_state_dict(state)
-    except Exception as exc:
-        raise CheckpointError(
-            f"Cannot load checkpoint {checkpoint}: {exc}"
-        ) from exc
-
-    model.eval()
-
-    return model
+from model.inference import CheckpointError, load_detector, predict_spoof_score
+from model.preprocessing import InvalidAudioError
 
 
 def analyse(path):

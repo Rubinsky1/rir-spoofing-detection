@@ -4,8 +4,7 @@ import argparse
 import csv
 from pathlib import Path
 
-from analysis.analyse import load_detector
-from model.train_detector import predict_spoof_score
+from model.inference import load_detector, predict_spoof_score
 
 
 def evaluate_pairs(model, dataset_dir, split, pairs, mode):
