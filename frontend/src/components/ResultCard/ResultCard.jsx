@@ -14,7 +14,7 @@ export default function ResultCard({ name, result }) {
       </div>
       <div className={styles.row}>
         <span>Modelscore (spoofing)</span>
-        <strong>{score.toFixed(1)}</strong>
+        <strong>{score.toFixed(1)}%</strong>
       </div>
       <div className={styles.bar}>
         <div
@@ -22,7 +22,7 @@ export default function ResultCard({ name, result }) {
           style={{ width: `${score}%` }}
         />
       </div>
-      <small>Modelscore, geen gekalibreerde kans.</small>
+      <small>Eerste vier seconden; geen gekalibreerde kans.</small>
     </div>
   );
 }

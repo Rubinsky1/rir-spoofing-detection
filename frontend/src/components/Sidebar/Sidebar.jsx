@@ -6,14 +6,14 @@ function csvCell(value) {
 }
 
 function exportResults(items) {
-  const rows = [["Bestandsnaam", "Gemanipuleerd", "Score spoofing (%)"]];
+  const rows = [["Bestandsnaam", "Voorspelling", "Score spoofing (%)"]];
   for (const item of items) {
     const name = /^[\s\uFEFF]*[=+\-@]/.test(item.file.name)
       ? `'${item.file.name}`
       : item.file.name;
     rows.push([
       name,
-      item.result.manipulated,
+      item.result.manipulated ? "Spoofed" : "Real",
       String(item.result.score).replace(".", ","),
     ]);
   }
