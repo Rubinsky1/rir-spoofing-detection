@@ -1,23 +1,29 @@
-import ResultCard from '../ResultCard/ResultCard.jsx';
-import styles from './Sidebar.module.css';
+import ResultCard from "../ResultCard/ResultCard.jsx";
+import styles from "./Sidebar.module.css";
 
 function csvCell(value) {
   return `"${String(value).replace(/"/g, '""')}"`;
 }
 
 function exportResults(items) {
-  const rows = [['Bestandsnaam', 'Gemanipuleerd', 'Score spoofing (%)']];
+  const rows = [["Bestandsnaam", "Gemanipuleerd", "Score spoofing (%)"]];
   for (const item of items) {
     const name = /^[\s\uFEFF]*[=+\-@]/.test(item.file.name)
       ? `'${item.file.name}`
       : item.file.name;
-    rows.push([name, item.result.manipulated, String(item.result.score).replace('.', ',')]);
+    rows.push([
+      name,
+      item.result.manipulated,
+      String(item.result.score).replace(".", ","),
+    ]);
   }
-  const csv = `\uFEFF${rows.map((row) => row.map(csvCell).join(';')).join('\r\n')}\r\n`;
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  const link = document.createElement('a');
+  const csv = `\uFEFF${rows.map((row) => row.map(csvCell).join(";")).join("\r\n")}\r\n`;
+  const url = URL.createObjectURL(
+    new Blob([csv], { type: "text/csv;charset=utf-8" }),
+  );
+  const link = document.createElement("a");
   link.href = url;
-  link.download = 'analyseresultaten.csv';
+  link.download = "analyseresultaten.csv";
   document.body.appendChild(link);
   link.click();
   link.remove();

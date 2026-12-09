@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
-import { encodeWav } from './wav.js';
-import styles from './Recorder.module.css';
+import { useEffect, useRef, useState } from "react";
+import { encodeWav } from "./wav.js";
+import styles from "./Recorder.module.css";
 
 export default function Recorder({ onFile }) {
-  const [status, setStatus] = useState('idle');
-  const [error, setError] = useState('');
+  const [status, setStatus] = useState("idle");
+  const [error, setError] = useState("");
   const mounted = useRef(false);
   const recordingRef = useRef(null);
 
@@ -12,7 +12,8 @@ export default function Recorder({ onFile }) {
     recording.processor?.disconnect();
     recording.source?.disconnect();
     recording.stream.getTracks().forEach((track) => track.stop());
-    if (recording.context && recording.context.state !== 'closed') await recording.context.close();
+    if (recording.context && recording.context.state !== "closed")
+      await recording.context.close();
   };
 
   useEffect(() => {
@@ -22,19 +23,23 @@ export default function Recorder({ onFile }) {
       const recording = recordingRef.current;
       recordingRef.current = null;
       if (recording) {
-        release(recording).catch((err) => console.error('Microfoon afsluiten mislukt:', err));
+        release(recording).catch((err) =>
+          console.error("Microfoon afsluiten mislukt:", err),
+        );
       }
     };
   }, []);
 
   const start = async (manipulateRir) => {
-    setError('');
+    setError("");
     if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext) {
-      setError('Opnemen is niet beschikbaar. Gebruik een ondersteunde browser op localhost of HTTPS.');
+      setError(
+        "Opnemen is niet beschikbaar. Gebruik een ondersteunde browser op localhost of HTTPS.",
+      );
       return;
     }
 
-    setStatus('requesting');
+    setStatus("requesting");
     let recording;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -55,29 +60,32 @@ export default function Recorder({ onFile }) {
       };
       recording.source.connect(recording.processor);
       recording.processor.connect(recording.context.destination);
-      stream.getAudioTracks()[0].addEventListener('ended', () => {
+      stream.getAudioTracks()[0].addEventListener("ended", () => {
         if (recordingRef.current !== recording) return;
         recordingRef.current = null;
-        release(recording).catch((err) => console.error('Microfoon afsluiten mislukt:', err));
+        release(recording).catch((err) =>
+          console.error("Microfoon afsluiten mislukt:", err),
+        );
         if (mounted.current) {
-          setError('De microfoonverbinding is onverwacht verbroken.');
-          setStatus('idle');
+          setError("De microfoonverbinding is onverwacht verbroken.");
+          setStatus("idle");
         }
       });
       await recording.context.resume();
-      if (mounted.current && recordingRef.current === recording) setStatus('recording');
+      if (mounted.current && recordingRef.current === recording)
+        setStatus("recording");
     } catch (err) {
       recordingRef.current = null;
       if (recording) {
         try {
           await release(recording);
         } catch (releaseError) {
-          console.error('Microfoon afsluiten mislukt:', releaseError);
+          console.error("Microfoon afsluiten mislukt:", releaseError);
         }
       }
       if (mounted.current) {
         setError(`Microfoon starten mislukt: ${err.message}`);
-        setStatus('idle');
+        setStatus("idle");
       }
     }
   };
@@ -86,11 +94,12 @@ export default function Recorder({ onFile }) {
     const recording = recordingRef.current;
     if (!recording) return;
     recordingRef.current = null;
-    setStatus('processing');
+    setStatus("processing");
     try {
       await release(recording);
-      if (!recording.length) throw new Error('De opname bevat geen audio.');
-      if (44 + recording.length * 2 > 100 * 1024 * 1024) throw new Error('De opname is groter dan 100 MB.');
+      if (!recording.length) throw new Error("De opname bevat geen audio.");
+      if (44 + recording.length * 2 > 100 * 1024 * 1024)
+        throw new Error("De opname is groter dan 100 MB.");
       const samples = new Float32Array(recording.length);
       let offset = 0;
       for (const chunk of recording.chunks) {
@@ -104,44 +113,74 @@ export default function Recorder({ onFile }) {
         getChannelData: () => samples,
       });
       if (recording.manipulateRir) {
-        const response = await fetch('/api/manipulate-rir', { method: 'POST', body: wav });
+        const response = await fetch("/api/manipulate-rir", {
+          method: "POST",
+          body: wav,
+        });
         if (!response.ok) {
           const result = await response.json();
-          throw new Error(result.error || 'RIR-manipulatie mislukt.');
+          throw new Error(result.error || "RIR-manipulatie mislukt.");
         }
         wav = await response.blob();
-        if (wav.size > 100 * 1024 * 1024) throw new Error('De gemanipuleerde opname is groter dan 100 MB.');
+        if (wav.size > 100 * 1024 * 1024)
+          throw new Error("De gemanipuleerde opname is groter dan 100 MB.");
       }
       if (mounted.current) {
-        const name = recording.manipulateRir ? 'opname-extra-rir' : 'opname';
-        onFile(new File([wav], `${name}-${Date.now()}.wav`, { type: 'audio/wav' }));
+        const name = recording.manipulateRir ? "opname-extra-rir" : "opname";
+        onFile(
+          new File([wav], `${name}-${Date.now()}.wav`, { type: "audio/wav" }),
+        );
       }
     } catch (err) {
       if (mounted.current) setError(`Opname verwerken mislukt: ${err.message}`);
     } finally {
-      if (mounted.current) setStatus('idle');
+      if (mounted.current) setStatus("idle");
     }
   };
 
   return (
     <div className={styles.recorder}>
-      {status === 'recording' ? (
-        <button type="button" className={styles.stop} onClick={stop}>Opname stoppen</button>
+      {status === "recording" ? (
+        <button type="button" className={styles.stop} onClick={stop}>
+          Opname stoppen
+        </button>
       ) : (
         <>
-          <button type="button" className={styles.record} onClick={() => start(false)} disabled={status !== 'idle'}>
+          <button
+            type="button"
+            className={styles.record}
+            onClick={() => start(false)}
+            disabled={status !== "idle"}
+          >
             Opname starten (normaal)
           </button>
-          <button type="button" className={styles.record} onClick={() => start(true)} disabled={status !== 'idle'}>
+          <button
+            type="button"
+            className={styles.record}
+            onClick={() => start(true)}
+            disabled={status !== "idle"}
+          >
             Opname starten (extra RIR)
           </button>
         </>
       )}
-      <span className={styles.status} role="status">{status === 'recording' ? 'Opname bezig' : ''}</span>
-      {status === 'requesting' && <span role="status">Microfoon openen...</span>}
-      {status === 'processing' && <span role="status">Opname verwerken...</span>}
-      <span className={styles.help}>Extra RIR voegt galm toe aan de bestaande opname.</span>
-      {error && <span className={styles.error} role="alert">{error}</span>}
+      <span className={styles.status} role="status">
+        {status === "recording" ? "Opname bezig" : ""}
+      </span>
+      {status === "requesting" && (
+        <span role="status">Microfoon openen...</span>
+      )}
+      {status === "processing" && (
+        <span role="status">Opname verwerken...</span>
+      )}
+      <span className={styles.help}>
+        Extra RIR voegt galm toe aan de bestaande opname.
+      </span>
+      {error && (
+        <span className={styles.error} role="alert">
+          {error}
+        </span>
+      )}
     </div>
   );
 }

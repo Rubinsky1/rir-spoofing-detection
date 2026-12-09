@@ -1,9 +1,13 @@
-import { useEffect, useState } from 'react';
-import Waveform from '../Waveform/Waveform.jsx';
-import { useWaveform } from '../../hooks/useWaveform.js';
-import styles from './Player.module.css';
+import { useEffect, useState } from "react";
+import Waveform from "../Waveform/Waveform.jsx";
+import { useWaveform } from "../../hooks/useWaveform.js";
+import styles from "./Player.module.css";
 
-const STATUS_LABEL = { analysing: 'Analyseren…', done: 'Geanalyseerd', error: 'Fout' };
+const STATUS_LABEL = {
+  analysing: "Analyseren…",
+  done: "Geanalyseerd",
+  error: "Fout",
+};
 
 export default function Player({ file, status, error, onRemove }) {
   const [url, setUrl] = useState(null);
@@ -23,16 +27,26 @@ export default function Player({ file, status, error, onRemove }) {
       <div className={styles.header}>
         <span className={styles.name}>{file.name}</span>
         {STATUS_LABEL[status] && (
-          <span className={`${styles.status} ${styles[status]}`}>{STATUS_LABEL[status]}</span>
+          <span className={`${styles.status} ${styles[status]}`}>
+            {STATUS_LABEL[status]}
+          </span>
         )}
-        <button className={styles.remove} title="Verwijderen" onClick={onRemove}>×</button>
+        <button
+          className={styles.remove}
+          title="Verwijderen"
+          onClick={onRemove}
+        >
+          ×
+        </button>
       </div>
       <Waveform
         peaks={peaks}
         progress={duration ? time / duration : 0}
         onSeek={(p) => audio && duration && (audio.currentTime = p * duration)}
       />
-      {(error || waveError) && <p className={styles.error}>{error || waveError}</p>}
+      {(error || waveError) && (
+        <p className={styles.error}>{error || waveError}</p>
+      )}
       <audio
         ref={setAudio}
         className={styles.audio}

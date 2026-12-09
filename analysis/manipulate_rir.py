@@ -23,7 +23,9 @@ def manipulate(input_path, output_path):
         raise ValueError("De gemanipuleerde opname is groter dan 100 MB.")
     if sample_rate != SAMPLE_RATE:
         divisor = math.gcd(sample_rate, SAMPLE_RATE)
-        audio = resample_poly(audio, SAMPLE_RATE // divisor, sample_rate // divisor)
+        audio = resample_poly(
+            audio, SAMPLE_RATE // divisor, sample_rate // divisor
+        )
 
     voices_dir = Path(os.environ.get("VOICES_DIR", str(VOICES_DIR)))
     rir = load_rir("rm1", 1, voices_dir=voices_dir)
@@ -37,7 +39,9 @@ def manipulate(input_path, output_path):
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:
-        raise SystemExit("Gebruik: python -m analysis.manipulate_rir <opname> <uitvoer>")
+        raise SystemExit(
+            "Gebruik: python -m analysis.manipulate_rir <opname> <uitvoer>"
+        )
     try:
         manipulate(sys.argv[1], sys.argv[2])
     except (OSError, RuntimeError, ValueError) as exc:

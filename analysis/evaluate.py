@@ -14,7 +14,11 @@ def main():
     parser.add_argument("dataset", type=Path)
     parser.add_argument("--split", choices=("train", "test"), default="test")
     parser.add_argument("--limit", type=int, help="Maximum matched pairs")
-    parser.add_argument("--mode", choices=("standard", "short", "leading_silence"), default="standard")
+    parser.add_argument(
+        "--mode",
+        choices=("standard", "short", "leading_silence"),
+        default="standard",
+    )
     parser.add_argument(
         "--csv", type=Path, help="Optional per-file scores (new file)"
     )

@@ -73,29 +73,39 @@ class AudioPreprocessor:
             start = torch.randint(
                 0, max(1, waveform.shape[1] - NUM_SAMPLES + 1), ()
             ).item()
-            waveform = waveform[:, start:start + NUM_SAMPLES]
+            waveform = waveform[:, start : start + NUM_SAMPLES]
             if variant in (1, 3):
-                length = torch.randint(int(1.5 * SAMPLE_RATE), int(3.5 * SAMPLE_RATE) + 1, ()).item()
+                length = torch.randint(
+                    int(1.5 * SAMPLE_RATE), int(3.5 * SAMPLE_RATE) + 1, ()
+                ).item()
                 waveform = waveform[:, :length]
             if variant in (2, 3):
-                prefix = torch.randint(int(0.25 * SAMPLE_RATE), SAMPLE_RATE + 1, ()).item()
+                prefix = torch.randint(
+                    int(0.25 * SAMPLE_RATE), SAMPLE_RATE + 1, ()
+                ).item()
                 waveform = torch.nn.functional.pad(waveform, (prefix, 0))
         elif self.mode == "short":
-            waveform = waveform[:, :int(2.3 * SAMPLE_RATE)]
+            waveform = waveform[:, : int(2.3 * SAMPLE_RATE)]
         elif self.mode == "leading_silence":
             waveform = torch.nn.functional.pad(waveform, (SAMPLE_RATE, 0))
 
         if waveform.shape[1] < NUM_SAMPLES:
-            waveform = torch.nn.functional.pad(waveform, (0, NUM_SAMPLES - waveform.shape[1]))
+            waveform = torch.nn.functional.pad(
+                waveform, (0, NUM_SAMPLES - waveform.shape[1])
+            )
         else:
             waveform = waveform[:, :NUM_SAMPLES]
 
         if self.mode == "standard" and not torch.any(waveform):
-            raise InvalidAudioError("The first four seconds contain only silence")
+            raise InvalidAudioError(
+                "The first four seconds contain only silence"
+            )
         if self.mode == "augment" and torch.rand(()).item() < 0.5:
             rms = waveform.square().mean().sqrt()
             snr_db = 15 + torch.rand(()).item() * 25
-            waveform = waveform + torch.randn_like(waveform) * rms * 10 ** (-snr_db / 20)
+            waveform = waveform + torch.randn_like(waveform) * rms * 10 ** (
+                -snr_db / 20
+            )
 
         # Obtain Log Mel spectrogram and normalize spect
         # The checkpoint was trained with these exact feature transforms.
@@ -178,7 +188,9 @@ def speaker_split_indices(dataset, metadata_path, seed=42):
                 raise ValueError(f"Duplicate filename in metadata: {name}")
             speakers_by_file[name] = row["speaker"]
     file_names = [Path(path).name for path in dataset.files]
-    if len(set(file_names)) != len(file_names) or set(file_names) != set(speakers_by_file):
+    if len(set(file_names)) != len(file_names) or set(file_names) != set(
+        speakers_by_file
+    ):
         raise ValueError("Training files do not match train_metadata.csv.")
     val_speakers = validation_speakers(speakers_by_file.values(), seed)
     for row in rows:
@@ -186,8 +198,16 @@ def speaker_split_indices(dataset, metadata_path, seed=42):
         expected = "validation" if row["speaker"] in val_speakers else "train"
         if partition and partition != expected:
             raise ValueError("Noise partition does not match speaker split")
-    train_indices = [i for i, name in enumerate(file_names) if speakers_by_file[name] not in val_speakers]
-    val_indices = [i for i, name in enumerate(file_names) if speakers_by_file[name] in val_speakers]
+    train_indices = [
+        i
+        for i, name in enumerate(file_names)
+        if speakers_by_file[name] not in val_speakers
+    ]
+    val_indices = [
+        i
+        for i, name in enumerate(file_names)
+        if speakers_by_file[name] in val_speakers
+    ]
     return train_indices, val_indices
 
 
@@ -209,8 +229,12 @@ def evaluate(model, loader):
 
 
 def train_model(
-    train_real, train_spoof, test_real, test_spoof,
-    epochs=EPOCHS, output=ROOT_DIR / "model" / "rir_spoof_detector_robust.pth",
+    train_real,
+    train_spoof,
+    test_real,
+    test_spoof,
+    epochs=EPOCHS,
+    output=ROOT_DIR / "model" / "rir_spoof_detector_robust.pth",
     initial_weights=None,
 ):
     if epochs < 1:
@@ -231,17 +255,28 @@ def train_model(
     if train_speakers & {row["speaker"] for row in test_rows}:
         raise ValueError("Training and test speakers overlap")
     # Check test metadata against the files, without choosing a validation split.
-    if any(row.get("noise_partition") not in (None, "", "test") for row in test_rows):
+    if any(
+        row.get("noise_partition") not in (None, "", "test")
+        for row in test_rows
+    ):
         raise ValueError("Test noise partition must be test")
     test_set = RIRSpoofDataset(test_real, test_spoof)
     test_names = [Path(path).name for path in test_set.files]
-    expected_names = [row[column] for row in test_rows for column in ("real_file", "spoofed_file")]
-    if len(set(test_names)) != len(test_names) or sorted(test_names) != sorted(expected_names):
+    expected_names = [
+        row[column]
+        for row in test_rows
+        for column in ("real_file", "spoofed_file")
+    ]
+    if len(set(test_names)) != len(test_names) or sorted(test_names) != sorted(
+        expected_names
+    ):
         raise ValueError("Test files do not match test_metadata.csv")
     modes = ("standard", "short", "leading_silence")
     val_loaders = {
         mode: DataLoader(
-            Subset(RIRSpoofDataset(train_real, train_spoof, mode=mode), val_indices),
+            Subset(
+                RIRSpoofDataset(train_real, train_spoof, mode=mode), val_indices
+            ),
             batch_size=BATCH_SIZE,
             shuffle=False,
         )
@@ -259,8 +294,12 @@ def train_model(
 
     model = RIRSpoofDetector().to(device)
     if initial_weights is not None:
-        print("Initial checkpoint provenance may affect the independence of the test results.")
-        model.load_state_dict(torch.load(initial_weights, map_location=device, weights_only=True))
+        print(
+            "Initial checkpoint provenance may affect the independence of the test results."
+        )
+        model.load_state_dict(
+            torch.load(initial_weights, map_location=device, weights_only=True)
+        )
     criterion = nn.BCEWithLogitsLoss()
     optimizer = optim.Adam(model.parameters(), lr=1e-3, weight_decay=1e-4)
 
@@ -278,23 +317,33 @@ def train_model(
             optimizer.step()
             train_loss += loss.item()
 
-        results = {mode: evaluate(model, loader) for mode, loader in val_loaders.items()}
-        val_acc = sum(sum(scores) for scores in results.values()) / (2 * len(results))
+        results = {
+            mode: evaluate(model, loader)
+            for mode, loader in val_loaders.items()
+        }
+        val_acc = sum(sum(scores) for scores in results.values()) / (
+            2 * len(results)
+        )
         detail = " | ".join(
             f"{mode}: real {real:.1%}, spoof {spoof:.1%}"
             for mode, (real, spoof) in results.items()
         )
         print(
-            f"Epoch {epoch+1:02d}/{epochs} | Loss: {train_loss/len(train_loader):.4f}"
-            f" | Validation: {detail}", flush=True,
+            f"Epoch {epoch + 1:02d}/{epochs} | Loss: {train_loss / len(train_loader):.4f}"
+            f" | Validation: {detail}",
+            flush=True,
         )
 
         if val_acc > best_acc:
             best_acc = val_acc
             torch.save(model.state_dict(), output)
 
-    model.load_state_dict(torch.load(output, map_location=device, weights_only=True))
-    print(f"Best validation balanced accuracy: {best_acc:.2%}. Saved to {output}")
+    model.load_state_dict(
+        torch.load(output, map_location=device, weights_only=True)
+    )
+    print(
+        f"Best validation balanced accuracy: {best_acc:.2%}. Saved to {output}"
+    )
     for mode in modes:
         test_set = RIRSpoofDataset(test_real, test_spoof, mode=mode)
         test_loader = DataLoader(test_set, batch_size=BATCH_SIZE, shuffle=False)
@@ -334,11 +383,17 @@ def predict_audio(model, audio_path):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Train the RIR spoofing detector")
+    parser = argparse.ArgumentParser(
+        description="Train the RIR spoofing detector"
+    )
     parser.add_argument("--epochs", type=int, default=EPOCHS)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--init-weights", type=Path)
-    parser.add_argument("--dataset-dir", type=Path, default=ROOT_DIR / "model" / "dataset_voices")
+    parser.add_argument(
+        "--dataset-dir",
+        type=Path,
+        default=ROOT_DIR / "model" / "dataset_voices",
+    )
     args = parser.parse_args()
     train_model(
         train_real=args.dataset_dir / "train/real",
