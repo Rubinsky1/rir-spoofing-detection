@@ -5,3 +5,4 @@
 .record:disabled { opacity: .6; cursor: wait; }
 .status { color: #b42318; }
 .error { color: #b42318; }
+.help { flex-basis: 100%; color: var(--text-muted, #666); font-size: .85rem; }

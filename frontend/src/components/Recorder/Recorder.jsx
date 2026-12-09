@@ -27,7 +27,7 @@ export default function Recorder({ onFile }) {
     };
   }, []);
 
-  const start = async () => {
+  const start = async (manipulateRir) => {
     setError('');
     if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext) {
       setError('Opnemen is niet beschikbaar. Gebruik een ondersteunde browser op localhost of HTTPS.');
@@ -38,7 +38,7 @@ export default function Recorder({ onFile }) {
     let recording;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      recording = { stream, chunks: [], length: 0 };
+      recording = { stream, chunks: [], length: 0, manipulateRir };
       if (!mounted.current) {
         await release(recording);
         return;
@@ -97,14 +97,24 @@ export default function Recorder({ onFile }) {
         samples.set(chunk, offset);
         offset += chunk.length;
       }
-      const wav = encodeWav({
+      let wav = encodeWav({
         length: samples.length,
         numberOfChannels: 1,
         sampleRate: recording.context.sampleRate,
         getChannelData: () => samples,
       });
+      if (recording.manipulateRir) {
+        const response = await fetch('/api/manipulate-rir', { method: 'POST', body: wav });
+        if (!response.ok) {
+          const result = await response.json();
+          throw new Error(result.error || 'RIR-manipulatie mislukt.');
+        }
+        wav = await response.blob();
+        if (wav.size > 100 * 1024 * 1024) throw new Error('De gemanipuleerde opname is groter dan 100 MB.');
+      }
       if (mounted.current) {
-        onFile(new File([wav], `opname-${Date.now()}.wav`, { type: 'audio/wav' }));
+        const name = recording.manipulateRir ? 'opname-extra-rir' : 'opname';
+        onFile(new File([wav], `${name}-${Date.now()}.wav`, { type: 'audio/wav' }));
       }
     } catch (err) {
       if (mounted.current) setError(`Opname verwerken mislukt: ${err.message}`);
@@ -115,15 +125,22 @@ export default function Recorder({ onFile }) {
 
   return (
     <div className={styles.recorder}>
-      <button
-        type="button"
-        className={status === 'recording' ? styles.stop : styles.record}
-        onClick={status === 'recording' ? stop : start}
-        disabled={status === 'requesting' || status === 'processing'}
-      >
-        {status === 'recording' ? 'Opname stoppen' : status === 'requesting' ? 'Microfoon openen…' : status === 'processing' ? 'Opname verwerken…' : 'Opname starten'}
-      </button>
+      {status === 'recording' ? (
+        <button type="button" className={styles.stop} onClick={stop}>Opname stoppen</button>
+      ) : (
+        <>
+          <button type="button" className={styles.record} onClick={() => start(false)} disabled={status !== 'idle'}>
+            Opname starten (normaal)
+          </button>
+          <button type="button" className={styles.record} onClick={() => start(true)} disabled={status !== 'idle'}>
+            Opname starten (extra RIR)
+          </button>
+        </>
+      )}
       <span className={styles.status} role="status">{status === 'recording' ? 'Opname bezig' : ''}</span>
+      {status === 'requesting' && <span role="status">Microfoon openen...</span>}
+      {status === 'processing' && <span role="status">Opname verwerken...</span>}
+      <span className={styles.help}>Extra RIR voegt galm toe aan de bestaande opname.</span>
       {error && <span className={styles.error} role="alert">{error}</span>}
     </div>
   );

@@ -51,7 +51,30 @@ async function analyse(buffer, filename) {
   }
 }
 
-function handleAnalyse(req, res) {
+async function manipulateRir(buffer) {
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "rir-"));
+  const input = path.join(dir, "input.wav");
+  const output = path.join(dir, "output.wav");
+  try {
+    await fs.promises.writeFile(input, buffer);
+    await new Promise((resolve, reject) => {
+      execFile(
+        PYTHON,
+        ["-m", "analysis.manipulate_rir", input, output],
+        { cwd: ROOT, timeout: 120_000 },
+        (err, out, stderr) => {
+          if (err) return reject(new Error(stderr.trim() || err.message));
+          resolve();
+        },
+      );
+    });
+    return await fs.promises.readFile(output);
+  } finally {
+    await fs.promises.rm(dir, { recursive: true, force: true });
+  }
+}
+
+function handleUpload(req, res, manipulate = false) {
   const chunks = [];
   let size = 0;
   let aborted = false;
@@ -75,8 +98,21 @@ function handleAnalyse(req, res) {
       filename = decodeURIComponent(req.headers["x-filename"] || filename);
     } catch {}
     try {
-      sendJson(res, 200, await analyse(Buffer.concat(chunks), filename));
+      const buffer = Buffer.concat(chunks);
+      if (manipulate) {
+        const wav = await manipulateRir(buffer);
+        res.writeHead(200, { "Content-Type": "audio/wav" });
+        res.end(wav);
+      } else {
+        sendJson(res, 200, await analyse(buffer, filename));
+      }
     } catch (err) {
+      if (manipulate) {
+        console.error("RIR manipulation failed:", err.message);
+        return sendJson(res, 500, {
+          error: "RIR-manipulatie mislukt. Controleer VOICES_DIR en de opname.",
+        });
+      }
       console.error("Analysis failed:", err.message);
       const status = err.status || 500;
       const message =
@@ -93,7 +129,9 @@ function handleAnalyse(req, res) {
 http
   .createServer((req, res) => {
     if (req.method === "POST" && req.url === "/api/analyse")
-      return handleAnalyse(req, res);
+      return handleUpload(req, res);
+    if (req.method === "POST" && req.url === "/api/manipulate-rir")
+      return handleUpload(req, res, true);
     sendJson(res, 404, { error: "Not found" });
   })
   .listen(PORT, () =>

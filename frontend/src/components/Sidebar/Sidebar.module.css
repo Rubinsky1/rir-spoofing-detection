@@ -1,4 +1,7 @@
 .sidebar { background: var(--card); border-left: 1px solid var(--border); padding: 16px; overflow-y: auto; }
 .title { font-size: 1rem; margin: 0 0 12px; }
+.export { background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; cursor: pointer; margin-bottom: 12px; }
+.export:hover:not(:disabled) { border-color: var(--primary); }
+.export:disabled { opacity: .6; cursor: not-allowed; }
 .empty { color: var(--muted); font-size: .9rem; }
 .list { display: flex; flex-direction: column; gap: 10px; }
