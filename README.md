@@ -1,6 +1,6 @@
 # RIR Spoofing Detection
 
-A web interface for detecting whether room acoustics were digitally added to audio. Upload, play and analyse audio files. The CNN is implemented separately; the web interface still returns mock results.
+A web interface for detecting whether room acoustics were digitally added to audio. Upload, play and analyse audio files. The interface uses the trained CNN to return a spoofing score and prediction. The score is not a calibrated probability.
 
 ## Getting started
 
@@ -12,6 +12,8 @@ From the repository root:
 uv sync --locked --extra cpu
 npm ci
 ```
+
+Obtain the trained checkpoint from the team and place it at `model/rir_spoof_detector.pth` (keep it outside Git). The supplied `rir_spoof_detector.pth.zip` is already a PyTorch checkpoint; rename or copy it rather than extracting it. Alternatively, set `RIR_CHECKPOINT` to its path (absolute or relative to the repository root).
 
 Start the backend (port 3001):
 
@@ -25,7 +27,13 @@ In a second terminal, start the frontend:
 npm run dev:frontend
 ```
 
-Open <http://localhost:5173>.
+Open <http://localhost:5173>. Use WAV files for the demo. The detector resamples to 16 kHz and uses the first four seconds (zero-padding shorter clips).
+
+To run the same detector without the web interface, from the repository root:
+
+```bash
+uv run --no-sync python -m analysis.analyse path/to/audio.wav
+```
 
 ## Development
 
@@ -42,7 +50,7 @@ Use `npm run format` and `uv run --no-sync ruff format analysis model` to format
 
 ## Model training (optional)
 
-The application does not need the training dataset to start.
+The application needs the trained checkpoint for predictions, but does not need the training dataset.
 
 ### Dataset
 
