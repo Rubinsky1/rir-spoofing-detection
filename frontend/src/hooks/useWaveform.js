@@ -32,7 +32,7 @@ export function useWaveform(file) {
           setState({
             peaks: null,
             duration: 0,
-            error: "Waveform niet beschikbaar",
+            error: "Waveform unavailable",
           });
       } finally {
         ctx.close();

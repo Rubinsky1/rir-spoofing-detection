@@ -7,13 +7,13 @@ export default function ResultCard({ name, result }) {
     <div className={styles.card}>
       <div className={styles.name}>{name}</div>
       <div className={styles.row}>
-        <span>Voorspelling</span>
+        <span>Prediction</span>
         <strong className={manipulated ? styles.bad : styles.good}>
           {manipulated ? "Spoofed" : "Real"}
         </strong>
       </div>
       <div className={styles.row}>
-        <span>Modelscore (spoofing)</span>
+        <span>Model score (spoofing)</span>
         <strong>{score.toFixed(1)}%</strong>
       </div>
       <div className={styles.bar}>
@@ -22,7 +22,6 @@ export default function ResultCard({ name, result }) {
           style={{ width: `${score}%` }}
         />
       </div>
-      <small>Eerste vier seconden; geen gekalibreerde kans.</small>
     </div>
   );
 }

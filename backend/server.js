@@ -110,17 +110,17 @@ function handleUpload(req, res, manipulate = false) {
       if (manipulate) {
         console.error("RIR manipulation failed:", err.message);
         return sendJson(res, 500, {
-          error: "RIR-manipulatie mislukt. Controleer VOICES_DIR en de opname.",
+          error: "RIR manipulation failed. Check VOICES_DIR and the recording.",
         });
       }
       console.error("Analysis failed:", err.message);
       const status = err.status || 500;
       const message =
         status === 400
-          ? "Ongeldig of onleesbaar audiobestand."
+          ? "Invalid or unreadable audio file."
           : status === 503
-            ? "Detectiemodel niet beschikbaar. Controleer het modelbestand."
-            : "Analyse mislukt.";
+            ? "Detection model unavailable. Check the model file."
+            : "Analysis failed.";
       sendJson(res, status, { error: message });
     }
   });

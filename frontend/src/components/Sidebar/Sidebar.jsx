@@ -6,7 +6,7 @@ function csvCell(value) {
 }
 
 function exportResults(items) {
-  const rows = [["Bestandsnaam", "Voorspelling", "Score spoofing (%)"]];
+  const rows = [["Filename", "Prediction", "Spoofing score (%)"]];
   for (const item of items) {
     const name = /^[\s\uFEFF]*[=+\-@]/.test(item.file.name)
       ? `'${item.file.name}`
@@ -23,7 +23,7 @@ function exportResults(items) {
   );
   const link = document.createElement("a");
   link.href = url;
-  link.download = "analyseresultaten.csv";
+  link.download = "analysis-results.csv";
   document.body.appendChild(link);
   link.click();
   link.remove();
@@ -36,17 +36,17 @@ export default function Sidebar({ items }) {
 
   return (
     <aside className={styles.sidebar}>
-      <h2 className={styles.title}>Resultaten</h2>
+      <h2 className={styles.title}>Results</h2>
       <button
         type="button"
         className={styles.export}
         disabled={withResults.length === 0}
         onClick={() => exportResults(withResults)}
       >
-        Exporteer resultaten als CSV
+        Export results as CSV
       </button>
       {withResults.length === 0 ? (
-        <p className={styles.empty}>Nog geen resultaten.</p>
+        <p className={styles.empty}>No results yet.</p>
       ) : (
         <div className={styles.list}>
           {withResults.map((i) => (

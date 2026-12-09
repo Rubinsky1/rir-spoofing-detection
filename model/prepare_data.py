@@ -10,7 +10,7 @@ from scipy.signal import fftconvolve
 # all data we will be using for real recordings and RIRs we use to make spoofed recordings
 SAMPLE_RATE = 16000
 MODEL_DIR = Path(__file__).resolve().parent
-VOICES_DIR = MODEL_DIR / "VOiCES_devkit"
+VOICES_DIR = MODEL_DIR.parent / "VOiCES_devkit"
 OUTPUT_DIR = MODEL_DIR / "dataset_voices"
 
 

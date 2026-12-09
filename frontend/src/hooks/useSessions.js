@@ -4,7 +4,7 @@ let counter = 0;
 
 function newSession() {
   counter += 1;
-  return { id: crypto.randomUUID(), name: `Sessie ${counter}`, items: [] };
+  return { id: crypto.randomUUID(), name: `Session ${counter}`, items: [] };
 }
 
 function newItem(file) {
@@ -100,7 +100,7 @@ export function useSessions() {
           body: item.file,
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Analyse mislukt");
+        if (!res.ok) throw new Error(data.error || "Analysis failed");
         updateItem(sessionId, item.id, { status: "done", result: data });
       } catch (err) {
         updateItem(sessionId, item.id, { status: "error", error: err.message });
