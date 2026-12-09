@@ -54,24 +54,38 @@ The application needs the trained checkpoint for predictions, but does not need 
 
 ### Dataset
 
-Download the [VOiCES devkit](https://iqtlabs.github.io/voices/downloads/) (27.5 GiB compressed; allow extra disk space for extraction and generated clips). With the AWS CLI and `tar` installed, run from the root:
+Download the [VOiCES devkit](https://iqtlabs.github.io/voices/downloads/) (27.5 GiB compressed; allow extra disk space for extraction and generated clips). AWS CLI is optional. From the repository root, using `curl` (`curl.exe` in PowerShell) and `tar`:
 
 ```bash
-cd model
-aws s3 cp --no-sign-request s3://lab41openaudiocorpus/VOiCES_devkit.tar.gz .
-mkdir VOiCES_devkit_unzip
-tar -xzf VOiCES_devkit.tar.gz -C VOiCES_devkit_unzip
+mkdir .temp
+curl --fail --location --continue-at - --output .temp/VOiCES_devkit.tar.gz https://lab41openaudiocorpus.s3.us-east-1.amazonaws.com/VOiCES_devkit.tar.gz
+
+mkdir .temp/voices
+tar -xzf .temp/VOiCES_devkit.tar.gz -C .temp/voices
 ```
 
-Check that `VOiCES_devkit_unzip/VOiCES_devkit/references/train_index.csv` exists before preparing data. If the extraction directory already exists, skip `mkdir`.
+Skip `mkdir` for existing directories. Re-run the curl command to resume an interrupted download. Check for `.temp/voices/VOiCES_devkit/references/train_index.csv`. The devkit contains source speech, distant recordings and room-response recordings (not pre-labeled spoofed speech). See the [dataset README](https://iqtlabs.github.io/voices/Lab41-SRI-VOiCES_README/) for details and attribution (CC BY 4.0).
+
+### Small development experiment
+
+From the repository root (with a synced CPU or CUDA environment and the existing checkpoint):
+
+```bash
+uv run --no-sync python -m model.prepare_data --voices-dir .temp/voices/VOiCES_devkit --output-dir .temp/voices-small --limit-per-split 20 --seed 42
+uv run --no-sync python -m analysis.evaluate .temp/voices-small --csv .temp/voices-scores.csv
+```
+
+The first command creates up to 20 matched real/spoofed pairs per split; the second reports predictions for the test split without retraining. Existing output directories and score CSVs are not overwritten. Choose new paths for repeated experiments. These scores are diagnostic, not independent test results, because the checkpoint's training/validation overlap is unknown.
+
+For full preparation, omit `--limit-per-split` and `--output-dir` to generate `model/dataset_voices`. Keep these assets outside Git. The default source path is `model/VOiCES_devkit_unzip/VOiCES_devkit`; use `--voices-dir` for any other location.
 
 ### Training
 
-From `model/`, for CPU training (sync once before running):
+From `model/`, for CPU training (sync once before running; use a different source path if needed). Skip preparation if the full `model/dataset_voices` already exists:
 
 ```bash
 uv sync --locked --extra cpu
-uv run --no-sync python -u prepare_data.py
+uv run --no-sync python -u prepare_data.py --voices-dir ../.temp/voices/VOiCES_devkit
 uv run --no-sync python -u train_detector.py
 ```
 
@@ -80,13 +94,13 @@ For NVIDIA GPU training on x86-64 Linux or Windows, use the CUDA 12.6 extra inst
 ```bash
 uv sync --locked --extra cu126
 uv run --no-sync python -c "import torch; print(torch.__version__, torch.version.cuda); assert torch.cuda.is_available()"
-uv run --no-sync python -u prepare_data.py
+uv run --no-sync python -u prepare_data.py --voices-dir ../.temp/voices/VOiCES_devkit
 uv run --no-sync python -u train_detector.py
 ```
 
 The CPU and CUDA extras are mutually exclusive. Switching extras changes the project environment; do not switch while training is running. The backend uses the environment already installed by `uv sync`. The CUDA extra uses PyTorch 2.14.1 and TorchAudio 2.11.0. Validate it against the original PyTorch 2.9.1 training environment and existing checkpoint.
 
-Training saves the best checkpoint as `model/rir_spoof_detector.pth`. Keep it and the datasets outside Git; obtain the existing checkpoint from the team if needed.
+Training saves the best checkpoint as `model/rir_spoof_detector.pth`, overwriting that file. Back up the existing demo checkpoint before training. Keep it and the datasets outside Git; obtain the existing checkpoint from the team if needed.
 
 ### University compute (LIACS, optional)
 
