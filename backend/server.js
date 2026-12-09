@@ -8,6 +8,7 @@ const PORT = process.env.PORT || 3001;
 const venvPython = path.join(__dirname, '..', '.venv', process.platform === 'win32' ? 'Scripts' : 'bin', process.platform === 'win32' ? 'python.exe' : 'python');
 const PYTHON = process.env.PYTHON || (fs.existsSync(venvPython) ? venvPython : (process.platform === 'win32' ? 'python' : 'python3'));
 const SCRIPT = path.join(__dirname, '..', 'analysis', 'analyse.py');
+const RIR_SCRIPT = path.join(__dirname, '..', 'analysis', 'manipulate_rir.py');
 const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
 
 function sendJson(res, status, body) {
@@ -47,7 +48,25 @@ async function analyse(buffer, filename) {
   }
 }
 
-function handleAnalyse(req, res) {
+async function manipulateRir(buffer) {
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'rir-'));
+  const input = path.join(dir, 'input.wav');
+  const output = path.join(dir, 'output.wav');
+  try {
+    await fs.promises.writeFile(input, buffer);
+    await new Promise((resolve, reject) => {
+      execFile(PYTHON, [RIR_SCRIPT, input, output], { timeout: 120000 }, (err, stdout, stderr) => {
+        if (err) return reject(new Error(stderr.trim() || err.message));
+        resolve();
+      });
+    });
+    return await fs.promises.readFile(output);
+  } finally {
+    await fs.promises.rm(dir, { recursive: true, force: true });
+  }
+}
+
+function handleUpload(req, res, manipulate) {
   const chunks = [];
   let size = 0;
   let aborted = false;
@@ -71,17 +90,26 @@ function handleAnalyse(req, res) {
       filename = decodeURIComponent(req.headers['x-filename'] || filename);
     } catch {}
     try {
-      sendJson(res, 200, await analyse(Buffer.concat(chunks), filename));
+      const buffer = Buffer.concat(chunks);
+      if (manipulate) {
+        const wav = await manipulateRir(buffer);
+        res.writeHead(200, { 'Content-Type': 'audio/wav' });
+        res.end(wav);
+      } else {
+        sendJson(res, 200, await analyse(buffer, filename));
+      }
     } catch (err) {
-      console.error('Analysis failed:', err.message);
-      sendJson(res, 500, { error: `Analysis failed: ${err.message}` });
+      const action = manipulate ? 'RIR manipulation' : 'Analysis';
+      console.error(`${action} failed:`, err.message);
+      sendJson(res, 500, { error: `${action} failed: ${err.message}` });
     }
   });
 }
 
 http
   .createServer((req, res) => {
-    if (req.method === 'POST' && req.url === '/api/analyse') return handleAnalyse(req, res);
+    if (req.method === 'POST' && req.url === '/api/analyse') return handleUpload(req, res, false);
+    if (req.method === 'POST' && req.url === '/api/manipulate-rir') return handleUpload(req, res, true);
     sendJson(res, 404, { error: 'Not found' });
   })
   .listen(PORT, () => console.log(`Backend running on http://localhost:${PORT}`));

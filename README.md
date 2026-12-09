@@ -2,6 +2,10 @@
 
 A web interface for audio analysis. Upload one or more audio files, play them, and run the trained RIR spoofing detector. The score is the model's estimated probability of spoofing, not a calibrated guarantee.
 
+Recordings can be made normally or with an additional RIR from the local VOiCES devkit (room 1, microphone 1). The extra RIR is applied to an already recorded signal; it does not replace the room acoustics captured by the microphone.
+
+The results panel can export the completed analyses of the active session as a semicolon-separated CSV file.
+
 ## Getting started
 
 Requirements: Node.js 20.19+ or 22.12+, npm and Python 3.13. The Python dependencies are listed in `requirements.txt`.
