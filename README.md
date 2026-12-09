@@ -38,7 +38,7 @@ rir-spoofing-detection/
 ├── analysis/
 │   └── analyse.py           
 ├── model/
-│   ├── prepare_broad_data.py
+│   ├── prepare_data.py
 │   └── train_detector.py    
 └── frontend/
     ├── index.html

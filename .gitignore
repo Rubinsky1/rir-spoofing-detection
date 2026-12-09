@@ -3,11 +3,6 @@ frontend/dist/
 .venv/
 __pycache__/
 VOiCES_devkit/
-VOiCES_devkit.tar.gz
 dataset_voices/
-dataset_voices_broad/
-rir_spoof_detector.pth.zip
-rir_spoof_detector_robust.pth
-rir_spoof_detection/
-rir_spoof_detector.pth/
-rir_spoof_detector_broad.pth
+rir_spoof_detector.pth
+

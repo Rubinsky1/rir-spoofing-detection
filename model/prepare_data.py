@@ -232,7 +232,7 @@ if __name__ == "__main__":
     parser.add_argument("--voices-dir", type=Path, default=ROOT_DIR / "VOiCES_devkit")
     parser.add_argument("--input-dir", type=Path, help="Reuse an existing dataset of real and spoofed pairs.")
     parser.add_argument("--noise-dir", type=Path, help="Background recordings (defaults to the VOiCES devkit).")
-    parser.add_argument("--output-dir", type=Path, default=ROOT_DIR / "dataset_voices_broad")
+    parser.add_argument("--output-dir", type=Path, default=ROOT_DIR / "dataset_voices")
     args = parser.parse_args()
     noise_dir = args.noise_dir or args.voices_dir / "distant-16k" / "distractors"
     if args.input_dir is not None:

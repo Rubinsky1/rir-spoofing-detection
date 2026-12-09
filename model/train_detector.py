@@ -276,7 +276,7 @@ def parse_args():
   parser.add_argument("--epochs", type=int, default=EPOCHS)
   parser.add_argument("--output", type=Path, default=ROOT_DIR / "rir_spoof_detector_robust.pth")
   parser.add_argument("--init-weights", type=Path)
-  parser.add_argument("--dataset-dir", type=Path, default=ROOT_DIR / "dataset_voices_broad")
+  parser.add_argument("--dataset-dir", type=Path, default=ROOT_DIR / "dataset_voices")
   return parser.parse_args()
 
 
