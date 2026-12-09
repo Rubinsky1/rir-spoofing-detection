@@ -2,20 +2,116 @@ import argparse
 import csv
 from pathlib import Path
 import shutil
+import tempfile
 
 import numpy as np
+import pandas as pd
 import soundfile as sf
-
-if __package__:
-    from .data_split import validation_speakers
-else:
-    from data_split import validation_speakers
-
+from scipy.signal import fftconvolve
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 SAMPLE_RATE = 16000
 NOISE_TYPES = ("babb", "musi", "tele")
 PARTITIONS = {"train": (0.0, 0.6), "validation": (0.6, 0.8), "test": (0.8, 1.0)}
+RIR_START = 1.00
+RIR_END = 1.30
+
+
+def load_audio(path):
+    audio, sr = sf.read(path, dtype="float32")
+    if audio.ndim > 1:
+        audio = np.mean(audio, axis=1)
+    if sr != SAMPLE_RATE:
+        raise ValueError(f"Sample rate must be {SAMPLE_RATE} Hz: {path}")
+    return audio
+
+
+def load_rir(voices_dir, room, mic):
+    folder = voices_dir / "distant-16k" / "room-response" / room / "impulse"
+    matches = list(folder.glob(f"*-mc{mic:02d}-*.wav"))
+    if len(matches) != 1:
+        raise FileNotFoundError(
+            f"Expected exactly one RIR for {room}, mic {mic}; found {len(matches)}"
+        )
+    recording = load_audio(matches[0])
+    rir = recording[int(RIR_START * SAMPLE_RATE):int(RIR_END * SAMPLE_RATE)].copy()
+    rir -= np.mean(rir)
+    rir /= np.sqrt(np.sum(rir ** 2)) + 1e-8
+    return rir
+
+
+def create_spoofed(source, rir, target_length, real_audio):
+    spoofed = fftconvolve(source, rir, mode="full")
+    if len(spoofed) > target_length:
+        spoofed = spoofed[:target_length]
+    elif len(spoofed) < target_length:
+        spoofed = np.pad(spoofed, (0, target_length - len(spoofed)))
+    real_rms = np.sqrt(np.mean(real_audio ** 2))
+    spoofed_rms = np.sqrt(np.mean(spoofed ** 2))
+    spoofed *= real_rms / spoofed_rms
+    peak = max(np.max(np.abs(real_audio)), np.max(np.abs(spoofed)))
+    if peak > 0.99:
+        scale = 0.99 / peak
+        real_audio = real_audio * scale
+        spoofed = spoofed * scale
+    return real_audio, spoofed
+
+
+def build_base_dataset(voices_dir, output_dir):
+    voices_dir, output_dir = Path(voices_dir), Path(output_dir)
+    indexes = {}
+    for split in ("train", "test"):
+        index_path = voices_dir / "references" / f"{split}_index.csv"
+        if not index_path.is_file():
+            raise FileNotFoundError(f"Missing {index_path}. Extract the complete VOiCES devkit.")
+        frame = pd.read_csv(index_path)
+        indexes[split] = frame[frame["distractor"] == "none"].copy()
+
+    rirs = {(room, mic): load_rir(voices_dir, room, mic)
+            for room in ("rm1", "rm2", "rm3", "rm4") for mic in (1, 5)}
+    for split, frame in indexes.items():
+        frame = frame.sample(frac=1).reset_index(drop=True)
+        real_dir, spoof_dir = output_dir / split / "real", output_dir / split / "spoofed"
+        real_dir.mkdir(parents=True)
+        spoof_dir.mkdir(parents=True)
+        metadata = []
+        print(f"Preparing {split}: {len(frame)} pairs", flush=True)
+        for i, row in frame.iterrows():
+            source = load_audio(voices_dir / row["source"])
+            real = load_audio(voices_dir / row["filename"])
+            target_length = len(real)
+            if abs(len(source) - target_length) > SAMPLE_RATE * 0.1:
+                print(f"Warning: duration does not match for {row['source']}")
+            real, spoofed = create_spoofed(
+                source, rirs[(row["room"], int(row["mic"]))], target_length, real
+            )
+            real_name, spoof_name = f"real_{i:05d}.wav", f"spoof_{i:05d}.wav"
+            sf.write(real_dir / real_name, real, SAMPLE_RATE)
+            sf.write(spoof_dir / spoof_name, spoofed, SAMPLE_RATE)
+            metadata.append({
+                "pair_id": i,
+                "real_file": real_name,
+                "spoofed_file": spoof_name,
+                "source": row["source"],
+                "speaker": row["speaker"],
+                "room": row["room"],
+                "mic": row["mic"],
+                "degrees": row["degrees"],
+                "real_duration": target_length / SAMPLE_RATE,
+                "real_rms": float(np.sqrt(np.mean(real ** 2))),
+                "spoofed_rms": float(np.sqrt(np.mean(spoofed ** 2))),
+            })
+            if (i + 1) % 100 == 0:
+                print(f"{split}: {i + 1}/{len(frame)} pairs", flush=True)
+        pd.DataFrame(metadata).to_csv(output_dir / f"{split}_metadata.csv", index=False)
+
+
+def validation_speakers(speakers, seed=42):
+    speakers = sorted(set(str(speaker) for speaker in speakers))
+    if len(speakers) < 2:
+        raise ValueError("At least two speakers are needed for training and validation.")
+    shuffled = np.random.default_rng(seed).permutation(speakers)
+    return set(shuffled[:max(1, len(speakers) // 5)])
 
 
 def read_metadata(path):
@@ -132,9 +228,19 @@ def build_broad_dataset(input_dir, noise_dir, output_dir, seed=42):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Add matched VOiCES background sounds to real and spoofed pairs.")
-    parser.add_argument("--input-dir", type=Path, default=ROOT_DIR / "dataset_voices")
-    parser.add_argument("--noise-dir", type=Path, default=ROOT_DIR / "VOiCES_devkit" / "distant-16k" / "distractors")
+    parser = argparse.ArgumentParser(description="Build a broad dataset from the VOiCES devkit.")
+    parser.add_argument("--voices-dir", type=Path, default=ROOT_DIR / "VOiCES_devkit")
+    parser.add_argument("--input-dir", type=Path, help="Reuse an existing dataset of real and spoofed pairs.")
+    parser.add_argument("--noise-dir", type=Path, help="Background recordings (defaults to the VOiCES devkit).")
     parser.add_argument("--output-dir", type=Path, default=ROOT_DIR / "dataset_voices_broad")
     args = parser.parse_args()
-    build_broad_dataset(args.input_dir, args.noise_dir, args.output_dir)
+    noise_dir = args.noise_dir or args.voices_dir / "distant-16k" / "distractors"
+    if args.input_dir is not None:
+        build_broad_dataset(args.input_dir, noise_dir, args.output_dir)
+    else:
+        if args.output_dir.exists():
+            raise FileExistsError(f"Output directory already exists: {args.output_dir}")
+        args.output_dir.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="rir_base_", dir=args.output_dir.parent) as directory:
+            build_base_dataset(args.voices_dir, directory)
+            build_broad_dataset(directory, noise_dir, args.output_dir)

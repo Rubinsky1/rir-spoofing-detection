@@ -12,19 +12,9 @@ def analyse(path):
     import torch
     from model.train_detector import RIRSpoofDataset, RIRSpoofDetector
 
-    configured_model = os.environ.get("RIR_MODEL_PATH")
-    if configured_model:
-        weights_path = Path(configured_model).expanduser()
-    else:
-        weights_path = ROOT_DIR / "rir_spoof_detector_broad.pth"
-        if not weights_path.is_file():
-            weights_path = ROOT_DIR / "rir_spoof_detector.pth"
-        if not weights_path.is_file():
-            weights_path = ROOT_DIR / "rir_spoof_detector.pth.zip"
+    weights_path = ROOT_DIR / "rir_spoof_detector.pth"
     if not weights_path.is_file():
-        raise FileNotFoundError(
-            f"Model weights not found: {weights_path}. Train the model or set RIR_MODEL_PATH."
-        )
+        raise FileNotFoundError(f"Model weights not found: {weights_path}")
 
     model = RIRSpoofDetector()
     model.load_state_dict(torch.load(weights_path, map_location="cpu", weights_only=True))

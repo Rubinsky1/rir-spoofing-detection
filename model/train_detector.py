@@ -11,11 +11,6 @@ import torch.optim as optim
 from torch.utils.data import DataLoader, Dataset, Subset
 import torchaudio
 
-if __package__:
-  from .data_split import validation_speakers
-else:
-  from data_split import validation_speakers
-
 #sound data sample configs
 SAMPLE_RATE = 16000
 DURATION = 4  # seconds
@@ -27,6 +22,14 @@ BATCH_SIZE = 16
 EPOCHS = 15
 #This model has been tested on an RTX 4070 laptop GPU
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+
+def validation_speakers(speakers, seed=42):
+  speakers = sorted(set(str(speaker) for speaker in speakers))
+  if len(speakers) < 2:
+    raise ValueError("At least two speakers are needed for training and validation.")
+  shuffled = np.random.default_rng(seed).permutation(speakers)
+  return set(shuffled[:max(1, len(speakers) // 5)])
 
 
 # Preprare dataset by labeling them
@@ -268,13 +271,17 @@ def predict_audio(model, audio_path):
     print(f"Result: NEGATIVE (real) | Confidence: {(1-prob)*100:.2f}%")
 
 
-if __name__ == "__main__":
+def parse_args():
   parser = argparse.ArgumentParser(description="Train and evaluate the RIR spoofing detector.")
   parser.add_argument("--epochs", type=int, default=EPOCHS)
   parser.add_argument("--output", type=Path, default=ROOT_DIR / "rir_spoof_detector_robust.pth")
   parser.add_argument("--init-weights", type=Path)
-  parser.add_argument("--dataset-dir", type=Path, default=ROOT_DIR / "dataset_voices")
-  args = parser.parse_args()
+  parser.add_argument("--dataset-dir", type=Path, default=ROOT_DIR / "dataset_voices_broad")
+  return parser.parse_args()
+
+
+if __name__ == "__main__":
+  args = parse_args()
   train_model(
       train_real=args.dataset_dir / "train/real",
       train_spoof=args.dataset_dir / "train/spoofed",
