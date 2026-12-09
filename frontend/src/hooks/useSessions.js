@@ -2,11 +2,13 @@ import { useCallback, useState } from "react";
 
 let counter = 0;
 
+/** Create an empty, uniquely named analysis session. */
 function newSession() {
   counter += 1;
   return { id: crypto.randomUUID(), name: `Session ${counter}`, items: [] };
 }
 
+/** Keep the uploaded file and its analysis state together. */
 function newItem(file) {
   return {
     id: crypto.randomUUID(),
@@ -17,50 +19,53 @@ function newItem(file) {
   };
 }
 
-// Afgeleide status van een sessie op basis van de bestanden.
+/** Derive the session status from its items, prioritizing active analysis. */
 export function sessionStatus(session) {
   const { items } = session;
-  if (items.some((i) => i.status === "analysing")) return "analysing";
-  if (items.some((i) => i.status === "error")) return "error";
-  if (items.length > 0 && items.every((i) => i.status === "done"))
+  if (items.some((item) => item.status === "analysing")) return "analysing";
+  if (items.some((item) => item.status === "error")) return "error";
+  if (items.length > 0 && items.every((item) => item.status === "done"))
     return "done";
   return "idle";
 }
 
+/** Manage sessions, files and analysis requests for the application. */
 export function useSessions() {
   const [sessions, setSessions] = useState(() => [newSession()]);
   const [activeId, setActiveId] = useState(() => sessions[0].id);
 
+  // Update only the matching item so responses from other sessions stay intact.
   const updateItem = useCallback((sessionId, itemId, patch) => {
     setSessions((list) =>
-      list.map((s) =>
-        s.id === sessionId
+      list.map((session) =>
+        session.id === sessionId
           ? {
-              ...s,
-              items: s.items.map((i) =>
-                i.id === itemId ? { ...i, ...patch } : i,
+              ...session,
+              items: session.items.map((item) =>
+                item.id === itemId ? { ...item, ...patch } : item,
               ),
             }
-          : s,
+          : session,
       ),
     );
   }, []);
 
   const addSession = useCallback(() => {
-    const s = newSession();
-    setSessions((list) => [...list, s]);
-    setActiveId(s.id);
+    const session = newSession();
+    setSessions((list) => [...list, session]);
+    setActiveId(session.id);
   }, []);
 
   const removeSession = useCallback(
     (id) => {
-      const rest = sessions.filter((s) => s.id !== id);
+      const rest = sessions.filter((session) => session.id !== id);
       if (rest.length === 0) {
-        const s = newSession();
-        setSessions([s]);
-        setActiveId(s.id);
+        const session = newSession();
+        setSessions([session]);
+        setActiveId(session.id);
         return;
       }
+
       setSessions(rest);
       if (id === activeId) setActiveId(rest[rest.length - 1].id);
     },
@@ -70,18 +75,20 @@ export function useSessions() {
   const addFiles = useCallback((sessionId, files) => {
     const items = files.map(newItem);
     setSessions((list) =>
-      list.map((s) =>
-        s.id === sessionId ? { ...s, items: [...s.items, ...items] } : s,
+      list.map((session) =>
+        session.id === sessionId
+          ? { ...session, items: [...session.items, ...items] }
+          : session,
       ),
     );
   }, []);
 
   const removeItem = useCallback((sessionId, itemId) => {
     setSessions((list) =>
-      list.map((s) =>
-        s.id === sessionId
-          ? { ...s, items: s.items.filter((i) => i.id !== itemId) }
-          : s,
+      list.map((session) =>
+        session.id === sessionId
+          ? { ...session, items: session.items.filter((i) => i.id !== itemId) }
+          : session,
       ),
     );
   }, []);
@@ -94,14 +101,15 @@ export function useSessions() {
         error: null,
       });
       try {
-        const res = await fetch("/api/analyse", {
+        const response = await fetch("/api/analyse", {
           method: "POST",
           headers: { "X-Filename": encodeURIComponent(item.file.name) },
           body: item.file,
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Analysis failed");
-        updateItem(sessionId, item.id, { status: "done", result: data });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Analysis failed");
+
+        updateItem(sessionId, item.id, { status: "done", result: result });
       } catch (err) {
         updateItem(sessionId, item.id, { status: "error", error: err.message });
       }
@@ -109,18 +117,18 @@ export function useSessions() {
     [updateItem],
   );
 
-  // Analyseert alle bestanden van de sessie tegelijk.
+  // Each item updates independently, even when requests finish out of order.
   const analyseAll = useCallback(
     (session) =>
       Promise.all(
         session.items
-          .filter((i) => i.status !== "analysing")
-          .map((i) => analyseItem(session.id, i)),
+          .filter((item) => item.status !== "analysing")
+          .map((item) => analyseItem(session.id, item)),
       ),
     [analyseItem],
   );
 
-  const activeSession = sessions.find((s) => s.id === activeId);
+  const activeSession = sessions.find((session) => session.id === activeId);
 
   return {
     sessions,
