@@ -12,7 +12,7 @@ from model.train_detector import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_CHECKPOINT = ROOT / "model" / "rir_spoof_detector.pth"
+DEFAULT_CHECKPOINT = ROOT / "rir_spoof_detector.pth"
 
 
 class CheckpointError(RuntimeError):

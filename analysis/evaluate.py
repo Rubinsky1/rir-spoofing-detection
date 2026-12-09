@@ -14,6 +14,7 @@ def main():
     parser.add_argument("dataset", type=Path)
     parser.add_argument("--split", choices=("train", "test"), default="test")
     parser.add_argument("--limit", type=int, help="Maximum matched pairs")
+    parser.add_argument("--mode", choices=("standard", "short", "leading_silence"), default="standard")
     parser.add_argument(
         "--csv", type=Path, help="Optional per-file scores (new file)"
     )
@@ -44,7 +45,7 @@ def main():
         ):
             path = args.dataset / args.split / directory / pair[column]
 
-            score = predict_spoof_score(model, path)
+            score = predict_spoof_score(model, path, mode=args.mode)
             predicted = int(score >= 0.5)
 
             counts[label][predicted] += 1
@@ -56,6 +57,7 @@ def main():
                     "actual": directory,
                     "prediction": "spoofed" if predicted else "real",
                     "spoof_score": score,
+                    "mode": args.mode,
                 }
             )
 
@@ -68,7 +70,7 @@ def main():
     print(f"Real:    {tn} correct, {fp} predicted spoofed")
     print(f"Spoofed: {tp} correct, {fn} predicted real")
 
-    print(f"Spoof score higher thain matched real: {ordered}/{len(pairs)}")
+    print(f"Spoof score higher than matched real: {ordered}/{len(pairs)}")
     print(
         "Diagnostic only: overlap with checkpoint training/validation "
         "may be unknown."
