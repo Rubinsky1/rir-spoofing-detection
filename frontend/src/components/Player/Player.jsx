@@ -9,16 +9,19 @@ const STATUS_LABEL = {
   error: "Error",
 };
 
+/** Play a recording and display its waveform and analysis status. */
 export default function Player({ file, status, error, onRemove }) {
   const [url, setUrl] = useState(null);
   const [time, setTime] = useState(0);
   const [audio, setAudio] = useState(null);
   const { peaks, duration, error: waveError } = useWaveform(file);
 
+  // Object URLs must be released when the file changes or the player closes.
   useEffect(() => {
     const objectUrl = URL.createObjectURL(file);
     setUrl(objectUrl);
     setTime(0);
+
     return () => URL.revokeObjectURL(objectUrl);
   }, [file]);
 
@@ -31,18 +34,16 @@ export default function Player({ file, status, error, onRemove }) {
             {STATUS_LABEL[status]}
           </span>
         )}
-        <button
-          className={styles.remove}
-          title="Remove"
-          onClick={onRemove}
-        >
+        <button className={styles.remove} title="Remove" onClick={onRemove}>
           ×
         </button>
       </div>
       <Waveform
         peaks={peaks}
         progress={duration ? time / duration : 0}
-        onSeek={(p) => audio && duration && (audio.currentTime = p * duration)}
+        onSeek={(progress) =>
+          audio && duration && (audio.currentTime = progress * duration)
+        }
       />
       {(error || waveError) && (
         <p className={styles.error}>{error || waveError}</p>
@@ -52,7 +53,7 @@ export default function Player({ file, status, error, onRemove }) {
         className={styles.audio}
         src={url ?? undefined}
         controls
-        onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
+        onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
       />
     </div>
   );

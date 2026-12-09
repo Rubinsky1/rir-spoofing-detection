@@ -1,5 +1,6 @@
 import styles from "./ResultCard.module.css";
 
+/** Display the classification and uncalibrated spoofing score. */
 export default function ResultCard({ name, result }) {
   const { manipulated, score } = result;
 

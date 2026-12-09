@@ -8,6 +8,7 @@ const STATUS_LABEL = {
   error: "Error",
 };
 
+/** List sessions and allow switching, adding or closing them. */
 export default function SessionBar({
   sessions,
   activeId,
@@ -21,27 +22,29 @@ export default function SessionBar({
         + New session
       </button>
       <ul className={styles.list}>
-        {sessions.map((s) => {
-          const status = sessionStatus(s);
+        {sessions.map((session) => {
+          const status = sessionStatus(session);
+
           return (
             <li
-              key={s.id}
-              className={`${styles.item} ${s.id === activeId ? styles.active : ""}`}
-              onClick={() => onSelect(s.id)}
+              key={session.id}
+              className={`${styles.item} ${session.id === activeId ? styles.active : ""}`}
+              onClick={() => onSelect(session.id)}
             >
               <div className={styles.info}>
-                <span className={styles.name}>{s.name}</span>
+                <span className={styles.name}>{session.name}</span>
                 <span className={`${styles.status} ${styles[status]}`}>
-                  {STATUS_LABEL[status]} · {s.items.length}{" "}
-                  {s.items.length === 1 ? "file" : "files"}
+                  {STATUS_LABEL[status]} · {session.items.length}{" "}
+                  {session.items.length === 1 ? "file" : "files"}
                 </span>
               </div>
               <button
                 className={styles.remove}
                 title="Close session"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onRemove(s.id);
+                onClick={(event) => {
+                  // Closing a session should not also select it.
+                  event.stopPropagation();
+                  onRemove(session.id);
                 }}
               >
                 ×
