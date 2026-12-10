@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import soundfile as sf
 
-from model.config import DATASET_DIR, SAMPLE_RATE, VOICES_DIR
+from model.config import DATASET_DIR, SAMPLE_RATE, VOICES_DIR, environment_path
 from model.rir import create_spoofed, load_audio, load_rir
 
 OUTPUT_DIR = DATASET_DIR
@@ -124,7 +124,11 @@ def main():
         description="Prepare matched VOiCES audio pairs"
     )
 
-    parser.add_argument("--voices-dir", type=Path, default=VOICES_DIR)
+    parser.add_argument(
+        "--voices-dir",
+        type=Path,
+        default=environment_path("VOICES_DIR", VOICES_DIR),
+    )
     parser.add_argument("--output-dir", type=Path, default=OUTPUT_DIR)
     parser.add_argument(
         "--limit-per-split", type=int, help="Maximum pairs in each split"

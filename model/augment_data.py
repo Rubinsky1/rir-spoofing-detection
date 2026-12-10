@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-from model.config import SAMPLE_RATE
+from model.config import SAMPLE_RATE, VOICES_DIR, environment_path
 from model.splits import validation_speakers
 
 NOISE_TYPES = ("babb", "musi", "tele")
@@ -253,7 +253,11 @@ def main():
         description="Add matched VOiCES background noise"
     )
     parser.add_argument("--input-dir", type=Path, required=True)
-    parser.add_argument("--voices-dir", type=Path, required=True)
+    parser.add_argument(
+        "--voices-dir",
+        type=Path,
+        default=environment_path("VOICES_DIR", VOICES_DIR),
+    )
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--seed", type=int, default=42)
 
