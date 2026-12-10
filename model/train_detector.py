@@ -16,6 +16,12 @@ from model.dataset import (
 )
 from model.detector import RIRSpoofDetector
 
+# Keep the original imports available to existing experiment scripts.
+from model.inference import predict_audio as predict_audio
+from model.inference import predict_spoof_score as predict_spoof_score
+from model.preprocessing import AudioPreprocessor as AudioPreprocessor
+from model.preprocessing import InvalidAudioError as InvalidAudioError
+
 BATCH_SIZE = 16
 EPOCHS = 15
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
