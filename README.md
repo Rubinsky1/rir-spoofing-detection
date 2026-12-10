@@ -22,9 +22,20 @@ npm run dev:frontend
 
 Open <http://localhost:5173>. Upload a WAV or record audio using your microphone. Allow microphone access in your browser when prompted. Completed analyses can be exported as CSV.
 
-To record with extra reverberation, place the extracted VOiCES devkit in `VOiCES_devkit` at the repository root, or set `VOICES_DIR` to its location before starting the backend. This adds the measured RIR from room 1, microphone 1 to an existing microphone recording; it does not replace the original room acoustics. Normal recording and analysis do not require VOiCES.
+To record with extra reverberation, place the extracted VOiCES devkit in `VOiCES_devkit` at the repository root, or set `VOICES_DIR` to its location (see Configuration below). This adds the measured RIR from room 1, microphone 1 to an existing microphone recording; it does not replace the original room acoustics. Normal recording and analysis do not require VOiCES.
 
 The included `rir_spoof_detector.pth` is the improved checkpoint. Set `RIR_CHECKPOINT` to use another compatible checkpoint. The model analyses the first four seconds, resampling to 16 kHz and padding shorter clips. Its score is not a calibrated probability or proof of manipulation.
+
+### Configuration (optional)
+
+Copy `.env.example` to `.env` in the repository root and edit the values as needed. For example:
+
+```dotenv
+VOICES_DIR="E:/Datasets/VOiCES_devkit"
+RIR_CHECKPOINT=rir_spoof_detector.pth
+```
+
+The backend loads `.env` automatically on startup; restart it after changes. For Python commands run separately, add `--env-file .env` to `uv run --no-sync` to load the same file. Without `.env`, VOiCES defaults to `VOiCES_devkit` at the repository root. Environment variables set in your shell take precedence; explicit CLI path arguments override environment defaults. `.env` stays local and is ignored by Git.
 
 ## Dataset and training (optional)
 
@@ -36,6 +47,8 @@ The dataset can be on another drive. Replace `path/to/VOiCES_devkit` with the ex
 uv run --no-sync python -m model.prepare_data --voices-dir "path/to/VOiCES_devkit" --output-dir .temp/voices-small --limit-per-split 20
 uv run --no-sync python -m analysis.evaluate .temp/voices-small
 ```
+
+If `VOICES_DIR` is configured in `.env`, you can omit `--voices-dir` when using `uv run --no-sync --env-file .env python -m model.prepare_data` or `model.augment_data`. Keep output paths explicit.
 
 Omit `--limit-per-split` for the full dataset. Use new output paths for each run. Use `--mode short` or `--mode leading_silence` to check robustness. These diagnostic scores may include audio used in training the checkpoint.
 

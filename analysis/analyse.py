@@ -1,62 +1,37 @@
+"""Load a checkpoint and expose single-file inference as JSON."""
+
 import json
-import os
 import sys
 from pathlib import Path
 
-import torch
-
-from model.train_detector import (
-    InvalidAudioError,
-    RIRSpoofDetector,
-    predict_spoof_score,
-)
-
-ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_CHECKPOINT = ROOT / "rir_spoof_detector.pth"
-
-
-class CheckpointError(RuntimeError):
-    """The detector checkpoint could not be loaded."""
-
-
-def load_detector():
-    checkpoint = Path(os.environ.get("RIR_CHECKPOINT", str(DEFAULT_CHECKPOINT)))
-    if not checkpoint.is_absolute():
-        checkpoint = ROOT / checkpoint
-
-    model = RIRSpoofDetector()
-
-    try:
-        state = torch.load(checkpoint, map_location="cpu", weights_only=True)
-        model.load_state_dict(state)
-    except Exception as exc:
-        raise CheckpointError(
-            f"Cannot load checkpoint {checkpoint}: {exc}"
-        ) from exc
-
-    model.eval()
-
-    return model
+from model.inference import CheckpointError, load_detector, predict_spoof_score
+from model.preprocessing import InvalidAudioError
 
 
 def analyse(path):
+    """Return the file metadata, spoof score and binary prediction."""
+
+    path = Path(path)
     model = load_detector()
 
     score = predict_spoof_score(model, path)
 
     return {
-        "filename": os.path.basename(path),
-        "sizeBytes": os.path.getsize(path),
+        "filename": path.name,
+        "sizeBytes": path.stat().st_size,
         "manipulated": score >= 0.5,
         "score": score * 100,
     }
 
 
 def main():
+    """Print JSON on success; report failures to stderr with an exit code."""
+
     if len(sys.argv) != 2:
         print("Usage: python -m analysis.analyse <audio_file>", file=sys.stderr)
         return 2
 
+    # The backend maps exit codes 2 and 3 to HTTP 400 and 503.
     try:
         print(json.dumps(analyse(sys.argv[1]), allow_nan=False))
     except InvalidAudioError as exc:

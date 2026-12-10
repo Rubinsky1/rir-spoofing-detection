@@ -4,7 +4,7 @@
   "description": "Interface voor audio-analyse (RIR spoofing detectie)",
   "main": "server.js",
   "scripts": {
-    "start": "uv run --no-sync node server.js"
+    "start": "uv run --no-sync node --env-file-if-exists=../.env server.js"
   },
   "license": "ISC",
   "private": true

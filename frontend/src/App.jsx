@@ -8,6 +8,7 @@ import Recorder from "./components/Recorder/Recorder.jsx";
 import { useSessions } from "./hooks/useSessions.js";
 import styles from "./App.module.css";
 
+/** Compose the session workspace, recorder and results panel. */
 export default function App() {
   const {
     sessions,
@@ -21,7 +22,7 @@ export default function App() {
   } = useSessions();
 
   const { items } = activeSession;
-  const analysing = items.some((i) => i.status === "analysing");
+  const analysing = items.some((item) => item.status === "analysing");
 
   return (
     <div className={styles.app}>
@@ -48,7 +49,7 @@ export default function App() {
                   />
                   <Pickup
                     compact
-                    onFiles={(f) => addFiles(activeSession.id, f)}
+                    onFiles={(files) => addFiles(activeSession.id, files)}
                   />
                 </>
               )}
@@ -68,7 +69,7 @@ export default function App() {
                 />
               ))
             ) : (
-              <Pickup onFiles={(f) => addFiles(activeSession.id, f)} />
+              <Pickup onFiles={(files) => addFiles(activeSession.id, files)} />
             )}
           </div>
         </main>
