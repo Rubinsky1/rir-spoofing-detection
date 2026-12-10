@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT_DIR = Path(__file__).resolve().parents[1]
 MODEL_DIR = ROOT_DIR / "model"
 VOICES_DIR = ROOT_DIR / "VOiCES_devkit"
-DATASET_DIR = MODEL_DIR / "datset_voices"
+DATASET_DIR = MODEL_DIR / "dataset_voices"
 DEFAULT_CHECKPOINT = ROOT_DIR / "rir_spoof_detector.pth"
 
 SAMPLE_RATE = 16_000
