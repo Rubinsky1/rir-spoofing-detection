@@ -86,23 +86,3 @@ uv run --no-sync mypy
 ```
 
 Use `npm run format` and `uv run --no-sync ruff format analysis model` for formatting. Keep datasets and experimental checkpoints outside Git, and commit updated lockfiles when dependencies change. npm workspaces share one root `package-lock.json`; add frontend packages with `npm install <package> --workspace frontend`.
-
-### Python modules
-
-- `model/rir.py`: audio loading, RIR extraction and convolution.
-- `model/prepare_data.py`, `model/augment_data.py`: dataset generation.
-- `model/preprocessing.py`, `model/dataset.py`: features and labeled training examples.
-- `model/detector.py`, `model/inference.py`: CNN and checkpoint inference.
-- `model/train_detector.py`: training and validation.
-- `analysis/`: command-line tools used by the backend and for evaluation.
-
-Existing commands and the original detector imports remain supported.
-
-### Code conventions
-
-- Use `pathlib.Path` in Python and `node:path` in the backend. Default Python paths and the sample rate live in `model/config.py`. Relative environment overrides (`VOICES_DIR`, `RIR_CHECKPOINT`) are resolved from the repository root; explicit CLI paths are relative to the shell's working directory.
-- Keep functions focused on one task. Aim to stay below roughly 30–40 cognitive complexity; extract helpers when they make the code easier to follow.
-- Use short English docstrings or JSDoc and comments for decisions that are not obvious from the code. Keep the interface text English. Separate logical steps with blank lines.
-- Keep model and preprocessing changes separate from cleanup commits so experimental results remain comparable.
-
-Analysis requests are queued one at a time per browser page. The backend still loads the checkpoint for each request.
