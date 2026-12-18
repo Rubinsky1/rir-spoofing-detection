@@ -8,7 +8,7 @@ import torch.optim as optim
 from torch.utils.data import DataLoader, Subset
 
 from model.architectures.cnn import RIRSpoofDetector
-from model.config import EPOCHS, MODEL_DIR
+from model.config import EPOCHS, EVALUATION_MODES, MODEL_DIR
 from model.data.dataset import (
     RIRSpoofDataset,
     speaker_split_indices,
@@ -88,7 +88,7 @@ def train_model(
     validate_test_split(metadata_path, test_real, test_spoof)
 
     # Select the checkpoint across all three validation conditions.
-    modes = ("standard", "short", "leading_silence")
+    modes = EVALUATION_MODES
     val_loaders = {
         mode: DataLoader(
             Subset(

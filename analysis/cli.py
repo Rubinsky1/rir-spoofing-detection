@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from model.config import VOICES_DIR, environment_path
+from model.config import EVALUATION_MODES, VOICES_DIR, environment_path
 from model.errors import CheckpointError, InvalidAudioError
 
 
@@ -29,9 +29,7 @@ def build_parser() -> argparse.ArgumentParser:
     evaluate.add_argument("--split", choices=("train", "test"), default="test")
     evaluate.add_argument("--limit", type=int, help="Maximum matched pairs")
     evaluate.add_argument(
-        "--mode",
-        choices=("standard", "short", "leading_silence"),
-        default="standard",
+        "--mode", choices=EVALUATION_MODES, default="standard"
     )
     evaluate.add_argument(
         "--csv", type=Path, help="New CSV for per-file scores"
