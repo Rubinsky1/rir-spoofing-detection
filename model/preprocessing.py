@@ -6,13 +6,10 @@ import torch
 import torchaudio
 
 from model.config import SAMPLE_RATE
+from model.errors import InvalidAudioError
 
 DURATION = 4  # seconds
 NUM_SAMPLES = SAMPLE_RATE * DURATION
-
-
-class InvalidAudioError(ValueError):
-    """Audio cannot be meaningfully processed by the detector."""
 
 
 class AudioPreprocessor:

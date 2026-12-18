@@ -6,11 +6,8 @@ import torch
 
 from model.config import DEFAULT_CHECKPOINT, environment_path
 from model.detector import RIRSpoofDetector
-from model.preprocessing import AudioPreprocessor, InvalidAudioError
-
-
-class CheckpointError(RuntimeError):
-    """The detector checkpoint could not be loaded."""
+from model.errors import CheckpointError, InvalidAudioError
+from model.preprocessing import AudioPreprocessor
 
 
 def load_detector():

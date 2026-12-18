@@ -1,6 +1,5 @@
 """Evaluate an existing checkpoint on labeled audio without training."""
 
-import argparse
 import csv
 from pathlib import Path
 
@@ -60,50 +59,28 @@ def print_summary(counts, ordered, pair_count):
     )
 
 
-def main():
-    """Parse evaluation options and optionally write the per-file CSV."""
+def evaluate_dataset(
+    dataset: Path,
+    split: str,
+    mode: str,
+    limit: int | None,
+    csv_path: Path | None,
+) -> None:
+    """Score the selected pairs and optionally export each file's result."""
 
-    parser = argparse.ArgumentParser(description=__doc__)
-
-    parser.add_argument("dataset", type=Path)
-    parser.add_argument("--split", choices=("train", "test"), default="test")
-    parser.add_argument("--limit", type=int, help="Maximum matched pairs")
-    parser.add_argument(
-        "--mode",
-        choices=("standard", "short", "leading_silence"),
-        default="standard",
-    )
-    parser.add_argument(
-        "--csv", type=Path, help="Optional per-file scores (new file)"
-    )
-
-    args = parser.parse_args()
-
-    if args.limit is not None and args.limit < 1:
-        parser.error("--limit must be positive")
-
-    if args.csv is not None and args.csv.exists():
-        parser.error(f"CSV already exists: {args.csv}")
-
-    metadata = args.dataset / f"{args.split}_metadata.csv"
+    metadata = dataset / f"{split}_metadata.csv"
     with metadata.open(newline="", encoding="utf-8") as file:
-        pairs = list(csv.DictReader(file))[: args.limit]
+        pairs = list(csv.DictReader(file))[:limit]
 
     if not pairs:
-        parser.error("No matched pairs found")
+        raise ValueError("No matched pairs found")
 
     model = load_detector()
-    counts, ordered, rows = evaluate_pairs(
-        model, args.dataset, args.split, pairs, args.mode
-    )
+    counts, ordered, rows = evaluate_pairs(model, dataset, split, pairs, mode)
     print_summary(counts, ordered, len(pairs))
 
-    if args.csv is not None:
-        with args.csv.open("x", newline="", encoding="utf-8") as file:
+    if csv_path is not None:
+        with csv_path.open("x", newline="", encoding="utf-8") as file:
             writer = csv.DictWriter(file, fieldnames=list(rows[0]))
             writer.writeheader()
             writer.writerows(rows)
-
-
-if __name__ == "__main__":
-    main()

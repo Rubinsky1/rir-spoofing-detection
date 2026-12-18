@@ -1,0 +1,94 @@
+"""Score audio, evaluate a checkpoint or apply a measured room response."""
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from model.errors import CheckpointError, InvalidAudioError
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Define the inputs for each operation on recordings."""
+
+    parser = argparse.ArgumentParser(
+        prog="python -m analysis", description=__doc__
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    predict = commands.add_parser(
+        "predict", help="Print one recording's score as JSON"
+    )
+    predict.add_argument("audio", type=Path)
+
+    evaluate = commands.add_parser(
+        "evaluate", help="Score matched real and spoofed pairs"
+    )
+    evaluate.add_argument("dataset", type=Path)
+    evaluate.add_argument("--split", choices=("train", "test"), default="test")
+    evaluate.add_argument("--limit", type=int, help="Maximum matched pairs")
+    evaluate.add_argument(
+        "--mode",
+        choices=("standard", "short", "leading_silence"),
+        default="standard",
+    )
+    evaluate.add_argument(
+        "--csv", type=Path, help="New CSV for per-file scores"
+    )
+
+    rir = commands.add_parser(
+        "apply-rir", help="Add room 1, microphone 1 from VOiCES"
+    )
+    rir.add_argument("audio", type=Path)
+    rir.add_argument("output", type=Path, help="New output WAV")
+
+    return parser
+
+
+def run(args: argparse.Namespace) -> None:
+    """Load only the selected task. Adding a room response needs no detector."""
+
+    if args.command == "predict":
+        from analysis.tasks.predict import analyse
+
+        # The backend reads the entire output as a single JSON object.
+        print(json.dumps(analyse(args.audio), allow_nan=False))
+    elif args.command == "evaluate":
+        from analysis.tasks.evaluate import evaluate_dataset
+
+        evaluate_dataset(
+            args.dataset, args.split, args.mode, args.limit, args.csv
+        )
+    elif args.command == "apply-rir":
+        from analysis.tasks.apply_rir import manipulate
+
+        manipulate(args.audio, args.output)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Send errors to stderr and keep the exit codes used by the backend."""
+
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    if args.command == "evaluate":
+        if args.limit is not None and args.limit < 1:
+            parser.error("--limit must be positive")
+        if args.csv is not None and args.csv.exists():
+            parser.error(f"CSV already exists: {args.csv}")
+    if args.command == "apply-rir" and args.output.exists():
+        parser.error(f"Output already exists: {args.output}")
+
+    try:
+        run(args)
+    except InvalidAudioError as exc:
+        print(exc, file=sys.stderr)
+        return 2  # Bad recording (HTTP 400).
+    except CheckpointError as exc:
+        print(exc, file=sys.stderr)
+        return 3  # Unavailable model (HTTP 503).
+    except (OSError, RuntimeError, ValueError) as exc:
+        print(f"{args.command} failed: {exc}", file=sys.stderr)
+        return 1
+
+    return 0
