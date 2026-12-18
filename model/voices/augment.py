@@ -8,20 +8,11 @@ import numpy as np
 import soundfile as sf
 
 from model.config import SAMPLE_RATE
+from model.data.layout import DatasetSplit
 from model.data.splits import validation_speakers
 
 NOISE_TYPES = ("babb", "musi", "tele")
 PARTITIONS = {"train": (0.0, 0.6), "validation": (0.6, 0.8), "test": (0.8, 1.0)}
-
-
-def read_metadata(path):
-    """Read a non-empty prepared split manifest."""
-
-    with path.open(newline="", encoding="utf-8") as file:
-        rows = list(csv.DictReader(file))
-    if not rows:
-        raise ValueError(f"No metadata rows in {path}")
-    return rows
 
 
 def noise_bounds(frames, partition):
@@ -116,22 +107,20 @@ def find_noise(noise_dir, room, mic, kind):
 
 
 def write_variant(
-    row, index, kind, partition, input_paths, output_dirs, audio, noise_dir, rng
+    row, index, kind, partition, input_paths, target, audio, noise_dir, rng
 ):
     """Write one pair variant and return its provenance metadata."""
 
     real_path, spoof_path = input_paths
-    real_dir, spoof_dir = output_dirs
+    real_output, spoof_output = target.output_pair(index)
     real, spoofed = audio
-    real_name = f"real_{index:05d}.wav"
-    spoof_name = f"spoof_{index:05d}.wav"
     item = dict(row)
     item.update(
         {
             "original_pair_id": row["pair_id"],
             "pair_id": index,
-            "real_file": real_name,
-            "spoofed_file": spoof_name,
+            "real_file": real_output.name,
+            "spoofed_file": spoof_output.name,
             "background": kind,
             "noise_partition": "",
             "noise_start_sample": "",
@@ -141,8 +130,8 @@ def write_variant(
 
     if kind == "none":
         # Copy the original WAVs without decoding and re-encoding them.
-        shutil.copyfile(real_path, real_dir / real_name)
-        shutil.copyfile(spoof_path, spoof_dir / spoof_name)
+        shutil.copyfile(real_path, real_output)
+        shutil.copyfile(spoof_path, spoof_output)
         return item
 
     noise_path = find_noise(noise_dir, row["room"], row["mic"], kind)
@@ -150,8 +139,8 @@ def write_variant(
     snr = float(rng.uniform(5, 20))
     mixed_real, mixed_spoof = mix_pair(real, spoofed, noise, snr)
 
-    sf.write(real_dir / real_name, mixed_real, SAMPLE_RATE)
-    sf.write(spoof_dir / spoof_name, mixed_spoof, SAMPLE_RATE)
+    sf.write(real_output, mixed_real, SAMPLE_RATE)
+    sf.write(spoof_output, mixed_spoof, SAMPLE_RATE)
     item.update(
         {
             "real_rms": float(np.sqrt(np.mean(mixed_real**2))),
@@ -170,15 +159,14 @@ def augment_split(
 ):
     """Expand one split while keeping its noise partitions separate."""
 
-    real_dir = output_dir / split / "real"
-    spoof_dir = output_dir / split / "spoofed"
-    real_dir.mkdir(parents=True)
-    spoof_dir.mkdir(parents=True)
+    source = DatasetSplit(input_dir, split)
+    target = DatasetSplit(output_dir, split)
+    target.create()
     metadata = []
 
     for row in rows:
-        real_path = input_dir / split / "real" / row["real_file"]
-        spoof_path = input_dir / split / "spoofed" / row["spoofed_file"]
+        real_path = source.real / row["real_file"]
+        spoof_path = source.spoofed / row["spoofed_file"]
         audio = read_pair(real_path, spoof_path)
 
         if split == "test":
@@ -196,7 +184,7 @@ def augment_split(
                     kind,
                     partition,
                     (real_path, spoof_path),
-                    (real_dir, spoof_dir),
+                    target,
                     audio,
                     noise_dir,
                     rng,
@@ -206,9 +194,7 @@ def augment_split(
         if len(metadata) % 400 == 0:
             print(f"{split}: {len(metadata)} pairs", flush=True)
 
-    with (output_dir / f"{split}_metadata.csv").open(
-        "w", newline="", encoding="utf-8"
-    ) as file:
+    with target.metadata.open("w", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(file, fieldnames=metadata[0].keys())
         writer.writeheader()
         writer.writerows(metadata)
@@ -223,7 +209,9 @@ def build_broad_dataset(input_dir, noise_dir, output_dir, seed=42):
     noise_dir = Path(noise_dir)
     output_dir = Path(output_dir)
     rows_by_split = {
-        split: read_metadata(input_dir / f"{split}_metadata.csv")
+        split: DatasetSplit(input_dir, split).read_pairs(
+            "pair_id", "speaker", "room", "mic"
+        )
         for split in ("train", "test")
     }
 

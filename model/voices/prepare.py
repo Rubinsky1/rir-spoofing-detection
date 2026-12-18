@@ -6,8 +6,9 @@ import numpy as np
 import pandas as pd
 import soundfile as sf
 
-from model.config import SAMPLE_RATE
 from model.audio.rir import create_spoofed, load_audio, load_rir
+from model.config import SAMPLE_RATE
+from model.data.layout import DatasetSplit
 
 
 def read_split(voices_dir, split, limit, seed):
@@ -47,10 +48,8 @@ def prepare_split(recordings, split, voices_dir, output_dir, rirs):
 
     metadata = []
 
-    real_dir = output_dir / split / "real"
-    spoof_dir = output_dir / split / "spoofed"
-    real_dir.mkdir(parents=True)
-    spoof_dir.mkdir(parents=True)
+    target = DatasetSplit(output_dir, split)
+    target.create()
 
     print(f"Preparing {split}: {len(recordings)} pairs")
 
@@ -81,17 +80,15 @@ def prepare_split(recordings, split, voices_dir, output_dir, rirs):
                 f"Cannot prepare {speech_room_path}: {exc}"
             ) from exc
 
-        real_name = f"real_{pair_id:05d}.wav"
-        spoof_name = f"spoof_{pair_id:05d}.wav"
-
-        sf.write(real_dir / real_name, real, SAMPLE_RATE)
-        sf.write(spoof_dir / spoof_name, spoofed, SAMPLE_RATE)
+        real_path, spoof_path = target.output_pair(pair_id)
+        sf.write(real_path, real, SAMPLE_RATE)
+        sf.write(spoof_path, spoofed, SAMPLE_RATE)
 
         metadata.append(
             {
                 "pair_id": pair_id,
-                "real_file": real_name,
-                "spoofed_file": spoof_name,
+                "real_file": real_path.name,
+                "spoofed_file": spoof_path.name,
                 "source": row["source"],
                 "recording": row["filename"],
                 "speaker": row["speaker"],
@@ -107,9 +104,7 @@ def prepare_split(recordings, split, voices_dir, output_dir, rirs):
         if (pair_id + 1) % 100 == 0:
             print(f"{split}: {pair_id + 1}/{len(recordings)} pairs")
 
-    pd.DataFrame(metadata).to_csv(
-        output_dir / f"{split}_metadata.csv", index=False
-    )
+    pd.DataFrame(metadata).to_csv(target.metadata, index=False)
 
     print(f"prep done {split}: {len(metadata)} real + {len(metadata)} spoofed")
 

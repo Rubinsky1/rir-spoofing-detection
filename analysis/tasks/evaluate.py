@@ -3,10 +3,11 @@
 import csv
 from pathlib import Path
 
+from model.data.layout import DatasetSplit
 from model.inference import load_detector, predict_spoof_score
 
 
-def evaluate_pairs(model, dataset_dir, split, pairs, mode):
+def evaluate_pairs(model, source, pairs, mode):
     """Evaluate both recordings of each pair and retain their raw scores."""
 
     counts = [[0, 0], [0, 0]]  # actual class, predicted class
@@ -16,10 +17,10 @@ def evaluate_pairs(model, dataset_dir, split, pairs, mode):
     for pair in pairs:
         scores = []
         for label, directory, column in (
-            (0, "real", "real_file"),
-            (1, "spoofed", "spoofed_file"),
+            (0, source.real, "real_file"),
+            (1, source.spoofed, "spoofed_file"),
         ):
-            path = dataset_dir / split / directory / pair[column]
+            path = directory / pair[column]
 
             score = predict_spoof_score(model, path, mode=mode)
             predicted = int(score >= 0.5)
@@ -30,7 +31,7 @@ def evaluate_pairs(model, dataset_dir, split, pairs, mode):
                 {
                     "pair_id": pair["pair_id"],
                     "file": str(path),
-                    "actual": directory,
+                    "actual": directory.name,
                     "prediction": "spoofed" if predicted else "real",
                     "spoof_score": score,
                     "mode": mode,
@@ -68,15 +69,10 @@ def evaluate_dataset(
 ) -> None:
     """Score the selected pairs and optionally export each file's result."""
 
-    metadata = dataset / f"{split}_metadata.csv"
-    with metadata.open(newline="", encoding="utf-8") as file:
-        pairs = list(csv.DictReader(file))[:limit]
-
-    if not pairs:
-        raise ValueError("No matched pairs found")
-
+    source = DatasetSplit(dataset, split)
+    pairs = source.read_pairs("pair_id")[:limit]
     model = load_detector()
-    counts, ordered, rows = evaluate_pairs(model, dataset, split, pairs, mode)
+    counts, ordered, rows = evaluate_pairs(model, source, pairs, mode)
     print_summary(counts, ordered, len(pairs))
 
     if csv_path is not None:
