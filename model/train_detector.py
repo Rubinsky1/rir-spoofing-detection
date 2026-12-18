@@ -24,7 +24,9 @@ from model.preprocessing import InvalidAudioError as InvalidAudioError
 
 BATCH_SIZE = 16
 EPOCHS = 15
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+device = torch.accelerator.current_accelerator(
+    check_available=True
+) or torch.device("cpu")
 
 
 def evaluate(model, loader):
