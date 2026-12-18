@@ -67,7 +67,7 @@ def run(args: argparse.Namespace) -> None:
 
         build_broad_dataset(
             args.input_dir,
-            args.voices_dir / "distant-16k" / "distractors",
+            args.voices_dir,
             args.output_dir,
             args.seed,
         )

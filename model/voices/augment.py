@@ -2,75 +2,39 @@
 
 import csv
 import shutil
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 import soundfile as sf
 
+from model.audio.rir import Waveform
 from model.config import SAMPLE_RATE
-from model.data.layout import DatasetSplit
+from model.data.layout import DatasetSplit, PairRow
 from model.data.splits import validation_speakers
+from model.voices.noise import find_noise, mix_pair, read_noise
 
 NOISE_TYPES = ("babb", "musi", "tele")
-PARTITIONS = {"train": (0.0, 0.6), "validation": (0.6, 0.8), "test": (0.8, 1.0)}
 
 
-def noise_bounds(frames, partition):
-    """Convert a noise partition to sample offsets."""
+@dataclass
+class OriginalPair:
+    """
+    Keep the original WAVs and their samples together for all four variants.
+    """
 
-    start, end = PARTITIONS[partition]
-    return int(frames * start), int(frames * end)
-
-
-def read_noise(path, length, partition, rng):
-    """Choose a non-silent segment inside the assigned noise partition."""
-
-    with sf.SoundFile(path) as file:
-        if file.samplerate != SAMPLE_RATE or file.channels != 1:
-            raise ValueError(f"Expected mono {SAMPLE_RATE} Hz noise: {path}")
-        start, end = noise_bounds(len(file), partition)
-        if end - start < length:
-            raise ValueError(
-                f"Noise partition {partition} is too short: {path}"
-            )
-
-        # Retry when a randomly selected segment is silent.
-        for _ in range(10):
-            offset = int(rng.integers(start, end - length + 1))
-            file.seek(offset)
-            audio = file.read(length, dtype="float32")
-            if np.isfinite(audio).all() and np.sqrt(np.mean(audio**2)) > 1e-8:
-                return audio, offset
-    raise ValueError(f"Could not find non-silent noise in {path} ({partition})")
+    row: PairRow
+    real_path: Path
+    spoof_path: Path
+    real: Waveform
+    spoofed: Waveform
 
 
-def mix_pair(real, spoofed, noise, snr_db):
-    """Mix the same noise into both recordings at a reference SNR."""
-
-    real_rms = np.sqrt(np.mean(real**2))
-    noise_rms = np.sqrt(np.mean(noise**2))
-    if (
-        not np.isfinite([real_rms, noise_rms]).all()
-        or min(real_rms, noise_rms) <= 1e-8
-    ):
-        raise ValueError("Cannot mix silent speech or noise.")
-
-    scaled_noise = noise * (real_rms / noise_rms) * 10 ** (-snr_db / 20)
-    mixed_real, mixed_spoof = real + scaled_noise, spoofed + scaled_noise
-
-    # Apply one clipping-prevention gain to the whole pair.
-    peak = max(np.max(np.abs(mixed_real)), np.max(np.abs(mixed_spoof)))
-    if peak > 0.99:
-        scale = 0.99 / peak
-        mixed_real *= scale
-        mixed_spoof *= scale
-
-    return mixed_real, mixed_spoof
-
-
-def read_pair(real_path, spoof_path):
+def read_pair(source: DatasetSplit, row: PairRow) -> OriginalPair:
     """Read and validate the two recordings before mixing them."""
 
+    real_path = source.real / row["real_file"]
+    spoof_path = source.spoofed / row["spoofed_file"]
     real, real_sr = sf.read(real_path, dtype="float32")
     spoofed, spoof_sr = sf.read(spoof_path, dtype="float32")
 
@@ -89,32 +53,23 @@ def read_pair(real_path, spoof_path):
             f"{real_path}, {spoof_path}"
         )
 
-    return real, spoofed
-
-
-def find_noise(noise_dir, room, mic, kind):
-    """Find the distractor recording for this room and microphone."""
-
-    pattern = f"*-mc{int(mic):02d}-*.wav"
-    matches = list((noise_dir / room / kind).glob(pattern))
-    if len(matches) != 1:
-        raise FileNotFoundError(
-            f"Expected exactly one {kind} noise file for {room} mic {mic}; "
-            f"found {len(matches)}"
-        )
-
-    return matches[0]
+    return OriginalPair(row, real_path, spoof_path, real, spoofed)
 
 
 def write_variant(
-    row, index, kind, partition, input_paths, target, audio, noise_dir, rng
-):
-    """Write one pair variant and return its provenance metadata."""
+    pair: OriginalPair,
+    index: int,
+    kind: str,
+    partition: str,
+    target: DatasetSplit,
+    noise_dir: Path,
+    rng: np.random.Generator,
+) -> dict[str, object]:
+    """Write one variant and record the exact noise segment used."""
 
-    real_path, spoof_path = input_paths
     real_output, spoof_output = target.output_pair(index)
-    real, spoofed = audio
-    item = dict(row)
+    row = pair.row
+    item: dict[str, object] = dict(row)
     item.update(
         {
             "original_pair_id": row["pair_id"],
@@ -130,14 +85,14 @@ def write_variant(
 
     if kind == "none":
         # Copy the original WAVs without decoding and re-encoding them.
-        shutil.copyfile(real_path, real_output)
-        shutil.copyfile(spoof_path, spoof_output)
+        shutil.copyfile(pair.real_path, real_output)
+        shutil.copyfile(pair.spoof_path, spoof_output)
         return item
 
     noise_path = find_noise(noise_dir, row["room"], row["mic"], kind)
-    noise, offset = read_noise(noise_path, len(real), partition, rng)
+    noise, offset = read_noise(noise_path, len(pair.real), partition, rng)
     snr = float(rng.uniform(5, 20))
-    mixed_real, mixed_spoof = mix_pair(real, spoofed, noise, snr)
+    mixed_real, mixed_spoof = mix_pair(pair.real, pair.spoofed, noise, snr)
 
     sf.write(real_output, mixed_real, SAMPLE_RATE)
     sf.write(spoof_output, mixed_spoof, SAMPLE_RATE)
@@ -155,19 +110,21 @@ def write_variant(
 
 
 def augment_split(
-    split, rows, input_dir, noise_dir, output_dir, val_speakers, rng
-):
+    rows: list[PairRow],
+    source: DatasetSplit,
+    target: DatasetSplit,
+    noise_dir: Path,
+    val_speakers: set[str],
+    rng: np.random.Generator,
+) -> None:
     """Expand one split while keeping its noise partitions separate."""
 
-    source = DatasetSplit(input_dir, split)
-    target = DatasetSplit(output_dir, split)
+    split = source.name
     target.create()
-    metadata = []
+    metadata: list[dict[str, object]] = []
 
     for row in rows:
-        real_path = source.real / row["real_file"]
-        spoof_path = source.spoofed / row["spoofed_file"]
-        audio = read_pair(real_path, spoof_path)
+        pair = read_pair(source, row)
 
         if split == "test":
             partition = "test"
@@ -179,15 +136,7 @@ def augment_split(
         for kind in ("none", *NOISE_TYPES):
             metadata.append(
                 write_variant(
-                    row,
-                    len(metadata),
-                    kind,
-                    partition,
-                    (real_path, spoof_path),
-                    target,
-                    audio,
-                    noise_dir,
-                    rng,
+                    pair, len(metadata), kind, partition, target, noise_dir, rng
                 )
             )
 
@@ -202,12 +151,12 @@ def augment_split(
     print(f"{split}: saved {len(metadata)} pairs", flush=True)
 
 
-def build_broad_dataset(input_dir, noise_dir, output_dir, seed=42):
+def build_broad_dataset(
+    input_dir: Path, voices_dir: Path, output_dir: Path, seed: int = 42
+) -> None:
     """Create a new dataset with original and background-noise variants."""
 
-    input_dir = Path(input_dir)
-    noise_dir = Path(noise_dir)
-    output_dir = Path(output_dir)
+    noise_dir = voices_dir / "distant-16k" / "distractors"
     rows_by_split = {
         split: DatasetSplit(input_dir, split).read_pairs(
             "pair_id", "speaker", "room", "mic"
@@ -229,5 +178,10 @@ def build_broad_dataset(input_dir, noise_dir, output_dir, seed=42):
 
     for split, rows in rows_by_split.items():
         augment_split(
-            split, rows, input_dir, noise_dir, output_dir, val_speakers, rng
+            rows,
+            DatasetSplit(input_dir, split),
+            DatasetSplit(output_dir, split),
+            noise_dir,
+            val_speakers,
+            rng,
         )
