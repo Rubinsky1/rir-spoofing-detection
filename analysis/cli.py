@@ -5,6 +5,7 @@ import json
 import sys
 from pathlib import Path
 
+from model.config import VOICES_DIR, environment_path
 from model.errors import CheckpointError, InvalidAudioError
 
 
@@ -39,6 +40,12 @@ def build_parser() -> argparse.ArgumentParser:
     rir = commands.add_parser(
         "apply-rir", help="Add room 1, microphone 1 from VOiCES"
     )
+    rir.add_argument(
+        "--voices-dir",
+        type=Path,
+        default=environment_path("VOICES_DIR", VOICES_DIR),
+        help="Extracted devkit directory (default to VOICES_DIR)",
+    )
     rir.add_argument("audio", type=Path)
     rir.add_argument("output", type=Path, help="New output WAV")
 
@@ -62,7 +69,7 @@ def run(args: argparse.Namespace) -> None:
     elif args.command == "apply-rir":
         from analysis.tasks.apply_rir import manipulate
 
-        manipulate(args.audio, args.output)
+        manipulate(args.audio, args.output, args.voices_dir)
 
 
 def main(argv: list[str] | None = None) -> int:

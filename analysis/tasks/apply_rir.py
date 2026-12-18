@@ -7,13 +7,14 @@ import numpy as np
 import soundfile as sf
 from scipy.signal import resample_poly
 
-from model.audio.rir import create_spoofed, load_rir
-from model.config import SAMPLE_RATE, VOICES_DIR, environment_path
+from model.audio.rir import create_spoofed
+from model.config import SAMPLE_RATE
+from model.voices.recordings import load_rir
 
 MAX_UPLOAD_BYTES = 100 * 1024 * 1024
 
 
-def manipulate(input_path: Path, output_path: Path) -> None:
+def manipulate(input_path: Path, output_path: Path, voices_dir: Path) -> None:
     """Write a mono recording with an additional RIR at 16 kHz."""
 
     audio, sample_rate = sf.read(input_path, dtype="float32")
@@ -34,7 +35,6 @@ def manipulate(input_path: Path, output_path: Path) -> None:
             audio, SAMPLE_RATE // divisor, sample_rate // divisor
         )
 
-    voices_dir = environment_path("VOICES_DIR", VOICES_DIR)
     # Use one fixed measured RIR for the interactive demo.
     rir = load_rir("rm1", 1, voices_dir=voices_dir)
     if not rir.size or not np.isfinite(rir).all() or not np.any(rir):

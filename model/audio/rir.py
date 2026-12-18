@@ -1,64 +1,13 @@
-"""Read and apply measured room impulse responses."""
+"""Apply a room impulse response to a speech waveform."""
 
 import numpy as np
-import soundfile as sf
+from numpy.typing import NDArray
 from scipy.signal import fftconvolve
 
-from model.config import SAMPLE_RATE, VOICES_DIR
-
-# Window used to extract the impulse and reverberation tail (seconds).
-RIR_START = 1.00
-RIR_END = 1.30
+Waveform = NDArray[np.float32]
 
 
-def load_audio(path):
-    """Read a non-empty mono recording at the dataset sample rate."""
-
-    audio, sr = sf.read(path, dtype="float32")
-    if audio.ndim > 1:
-        audio = np.mean(audio, axis=1)
-
-    if sr != SAMPLE_RATE:
-        raise ValueError("Sample rate must be 16000 Hz")
-    if audio.size == 0 or not np.isfinite(audio).all():
-        raise ValueError(f"Empty or non-finite audio: {path}")
-    return audio
-
-
-def load_rir(room, mic, voices_dir=VOICES_DIR):
-    """Load and energy-normalize the RIR window for a room and microphone."""
-
-    directory = voices_dir / "distant-16k" / "room-response" / room / "impulse"
-
-    matches = sorted(directory.glob(f"*-mc{mic:02d}-*.wav"))
-
-    if len(matches) != 1:
-        raise FileNotFoundError(
-            f"Expected exactly one RIR for {room}, mic {mic}; "
-            f"found {len(matches)}"
-        )
-
-    rir_recording = load_audio(matches[0])
-
-    # Keep the existing measurement window, rather than the entire recording.
-    start = int(RIR_START * SAMPLE_RATE)
-    end = int(RIR_END * SAMPLE_RATE)
-    if len(rir_recording) < end:
-        raise ValueError(f"RIR recording too short: {matches[0]}")
-    rir = rir_recording[start:end].copy()
-
-    # Remove the DC offset before normalizing the impulse response.
-    rir -= np.mean(rir)
-
-    energy = np.sqrt(np.sum(rir**2))
-    if not np.isfinite(energy) or energy <= 1e-8:
-        raise ValueError(f"RIR window has no usable energy: {matches[0]}")
-    rir /= energy + 1e-8
-
-    return rir
-
-
-def match_length(audio, target_length):
+def match_length(audio: Waveform, target_length: int) -> Waveform:
     """Trim or zero-pad audio to the requested sample count."""
 
     if len(audio) > target_length:
@@ -69,14 +18,17 @@ def match_length(audio, target_length):
     return audio
 
 
-def create_spoofed(source, rir, target_length, real_audio):
+def create_spoofed(
+    source: Waveform, rir: Waveform, target_length: int, real_audio: Waveform
+) -> tuple[Waveform, Waveform]:
     """Convolve source speech with an RIR and match the reference level."""
 
+    # Each input sample contributes its own delayed copy of the room response.
     spoofed = fftconvolve(source, rir, mode="full")
 
     spoofed = match_length(spoofed, target_length)
 
-    # Match RMS to reduce loudness as a shortcut for classification.
+    # Match average signal levels (RMS) so volume alone gives no easy clue.
     real_rms = np.sqrt(np.mean(real_audio**2))
     spoofed_rms = np.sqrt(np.mean(spoofed**2))
 

@@ -6,12 +6,17 @@ import numpy as np
 import pandas as pd
 import soundfile as sf
 
-from model.audio.rir import create_spoofed, load_audio, load_rir
+from model.audio.rir import Waveform, create_spoofed
 from model.config import SAMPLE_RATE
 from model.data.layout import DatasetSplit
+from model.voices.recordings import load_audio, load_rir
+
+RirCache = dict[tuple[str, int], Waveform]
 
 
-def read_split(voices_dir, split, limit, seed):
+def read_split(
+    voices_dir: Path, split: str, limit: int | None, seed: int
+) -> pd.DataFrame:
     """Select clean recordings in a reproducibly shuffled order."""
 
     recordings = pd.read_csv(voices_dir / "references" / f"{split}_index.csv")
@@ -43,12 +48,17 @@ def read_split(voices_dir, split, limit, seed):
     return recordings.reset_index(drop=True)
 
 
-def prepare_split(recordings, split, voices_dir, output_dir, rirs):
+def prepare_split(
+    recordings: pd.DataFrame,
+    target: DatasetSplit,
+    voices_dir: Path,
+    rirs: RirCache,
+) -> None:
     """Write matched WAV pairs and their source metadata for one split."""
 
     metadata = []
 
-    target = DatasetSplit(output_dir, split)
+    split = target.name
     target.create()
 
     print(f"Preparing {split}: {len(recordings)} pairs")
@@ -63,7 +73,7 @@ def prepare_split(recordings, split, voices_dir, output_dir, rirs):
         # The distant recording defines the target duration.
         target_length = len(real)
 
-        # Report large duration differences; do not silently discard a pair.
+        # Keep the pair but flag a mismatch larger than 100 ms.
         if abs(len(source) - target_length) > SAMPLE_RATE * 0.1:
             print(f"Warning: duration does not match for {row['source']}")
 
@@ -125,7 +135,7 @@ def prepare_dataset(
         overlap = set(train[column]) & set(test[column])
         print(f"Selected train/test {column} overlap: {len(overlap)}")
 
-    rirs = {}
-    prepare_split(train, "train", voices_dir, output_dir, rirs)
-    prepare_split(test, "test", voices_dir, output_dir, rirs)
+    rirs: RirCache = {}
+    prepare_split(train, DatasetSplit(output_dir, "train"), voices_dir, rirs)
+    prepare_split(test, DatasetSplit(output_dir, "test"), voices_dir, rirs)
     print(f"DONE: dataset saved to: {output_dir}")
