@@ -19,9 +19,7 @@ NOISE_TYPES = ("babb", "musi", "tele")
 
 @dataclass
 class OriginalPair:
-    """
-    Keep the original WAVs and their samples together for all four variants.
-    """
+    """Reuse the WAV paths and samples for all four variants."""
 
     row: PairRow
     real_path: Path
@@ -172,7 +170,7 @@ def build_broad_dataset(
         )
 
     # Use the training split seed, independently of the noise seed.
-    val_speakers = validation_speakers(train_speakers, seed=42)
+    val_speakers = validation_speakers(train_speakers)
     rng = np.random.default_rng(seed)
     output_dir.mkdir(parents=True, exist_ok=False)
 

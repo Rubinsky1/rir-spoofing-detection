@@ -1,7 +1,11 @@
+"""Pick the same validation speakers during augmentation and training."""
+
+from collections.abc import Iterable
+
 import numpy as np
 
 
-def validation_speakers(speakers, seed=42):
+def validation_speakers(speakers: Iterable[str], seed: int = 42) -> set[str]:
     """Select roughly one fifth of the speakers for validation."""
 
     speakers = sorted(set(str(speaker) for speaker in speakers))

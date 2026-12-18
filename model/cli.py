@@ -72,16 +72,10 @@ def run(args: argparse.Namespace) -> None:
             args.seed,
         )
     elif args.command == "train":
-        from model.data.layout import DatasetSplit
         from model.training.fit import train_model
 
-        train = DatasetSplit(args.dataset_dir, "train")
-        test = DatasetSplit(args.dataset_dir, "test")
         train_model(
-            train_real=train.real,
-            train_spoof=train.spoofed,
-            test_real=test.real,
-            test_spoof=test.spoofed,
+            dataset_dir=args.dataset_dir,
             epochs=args.epochs,
             output=args.output,
             initial_weights=args.init_weights,

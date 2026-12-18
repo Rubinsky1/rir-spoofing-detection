@@ -1,71 +1,77 @@
-"""Training examples and metadata-based dataset separation."""
+"""Load recordings in a stable order and check speaker separation."""
 
-import csv
 from pathlib import Path
 
 import torch
 from torch.utils.data import Dataset
 
 from model.audio.preprocessing import AudioPreprocessor
+from model.data.layout import DatasetSplit, PairRow
 from model.data.splits import validation_speakers
 
+# A single training example contains a spectrogram and its class label.
+Example = tuple[torch.Tensor, torch.Tensor]
 
-def wav_files(directory):
-    """List visible WAV paths in the original string-sorted order."""
+
+def wav_files(directory: Path) -> list[Path]:
+    """Keep the original ordering so the same indices work in every mode."""
 
     return sorted(
         (
             path
-            for path in Path(directory).glob("*.wav")
+            for path in directory.glob("*.wav")
             if not path.name.startswith(".")
         ),
         key=str,
     )
 
 
-class RIRSpoofDataset(Dataset):
-    """Load WAV files from separate real (0) and spoofed (1) directories."""
+class RIRSpoofDataset(Dataset[Example]):
+    """Read each WAV only when PyTorch requests that example."""
 
-    def __init__(self, real_dir, spoof_dir, mode="standard"):
-        """Collect file paths in stable order without loading audio yet."""
+    def __init__(self, split: DatasetSplit, mode: str = "standard") -> None:
+        """List real recordings (0) before spoofed recordings (1)."""
 
-        self.files: list[Path] = []
-        self.labels: list[int] = []
-
-        for path in wav_files(real_dir):
-            self.files.append(path)
-            self.labels.append(0)
-
-        for path in wav_files(spoof_dir):
-            self.files.append(path)
-            self.labels.append(1)
-
+        real = wav_files(split.real)
+        spoofed = wav_files(split.spoofed)
+        self.files = real + spoofed
+        self.labels = [0] * len(real) + [1] * len(spoofed)
         self.preprocessor = AudioPreprocessor(mode)
 
-    def __len__(self):
-        """Return the number of labeled recordings."""
+    def __len__(self) -> int:
+        """Count recordings, including both members of every pair."""
 
         return len(self.files)
 
-    def _load_and_preprocess(self, path):
-        """Use the same preprocessing as single-file inference."""
+    def __getitem__(self, idx: int) -> Example:
+        """Convert one recording and its label to tensors for the network."""
 
-        return self.preprocessor(path)
-
-    def __getitem__(self, idx):
-        """Return features and the binary target for one recording."""
-
-        log_spec = self._load_and_preprocess(self.files[idx])
-        return log_spec, torch.tensor(self.labels[idx], dtype=torch.float32)
+        features = self.preprocessor(self.files[idx])
+        label = torch.tensor(self.labels[idx], dtype=torch.float32)
+        return features, label
 
 
-def speaker_split_indices(dataset, metadata_path, seed=42):
-    """Assign dataset indices to train or validation by speaker."""
+def check_files(dataset: RIRSpoofDataset, rows: list[PairRow]) -> None:
+    """Check that the CSV assigns each WAV to the correct class exactly once."""
 
-    with Path(metadata_path).open(newline="", encoding="utf-8") as file:
-        rows = list(csv.DictReader(file))
+    for label, column in enumerate(("real_file", "spoofed_file")):
+        expected = sorted(row[column] for row in rows)
+        actual = sorted(
+            path.name
+            for path, target in zip(dataset.files, dataset.labels)
+            if target == label
+        )
+        if expected != actual:
+            raise ValueError(f"WAV files do not match the {column} column")
 
-    speakers_by_file = {}
+
+def speaker_split_indices(
+    dataset: RIRSpoofDataset, rows: list[PairRow]
+) -> tuple[list[int], list[int]]:
+    """Keep every recording of a speaker on the same side of the split."""
+
+    check_files(dataset, rows)
+    speakers_by_file: dict[str, str] = {}
     for row in rows:
         for column in ("real_file", "spoofed_file"):
             name = row[column]
@@ -73,59 +79,34 @@ def speaker_split_indices(dataset, metadata_path, seed=42):
                 raise ValueError(f"Duplicate filename in metadata: {name}")
             speakers_by_file[name] = row["speaker"]
 
-    file_names = [Path(path).name for path in dataset.files]
-    if len(set(file_names)) != len(file_names) or set(file_names) != set(
-        speakers_by_file
-    ):
-        raise ValueError("Training files do not match train_metadata.csv.")
-
-    val_speakers = validation_speakers(speakers_by_file.values(), seed)
-
-    # Noise clips must come from the partition assigned during augmentation.
+    val_speakers = validation_speakers(speakers_by_file.values())
     for row in rows:
         partition = row.get("noise_partition")
         expected = "validation" if row["speaker"] in val_speakers else "train"
         if partition and partition != expected:
             raise ValueError("Noise partition does not match speaker split")
 
-    train_indices = [
-        i
-        for i, name in enumerate(file_names)
-        if speakers_by_file[name] not in val_speakers
-    ]
-    val_indices = [
-        i
-        for i, name in enumerate(file_names)
-        if speakers_by_file[name] in val_speakers
-    ]
+    train_indices: list[int] = []
+    val_indices: list[int] = []
+    for index, path in enumerate(dataset.files):
+        if speakers_by_file[path.name] in val_speakers:
+            val_indices.append(index)
+        else:
+            train_indices.append(index)
 
     return train_indices, val_indices
 
 
-def validate_test_split(metadata_path, test_real, test_spoof):
-    """Check speaker, noise and filename separation before training."""
+def validate_test_split(train_rows: list[PairRow], test: DatasetSplit) -> None:
+    """Reject test examples that reuse training speakers or background noise."""
 
-    with metadata_path.open(newline="", encoding="utf-8") as file:
-        train_speakers = {row["speaker"] for row in csv.DictReader(file)}
-    test_metadata = Path(test_real).parent.parent / "test_metadata.csv"
-    with test_metadata.open(newline="", encoding="utf-8") as file:
-        test_rows = list(csv.DictReader(file))
-    if train_speakers & {row["speaker"] for row in test_rows}:
+    rows = test.read_pairs("speaker")
+    train_speakers = {row["speaker"] for row in train_rows}
+    if train_speakers & {row["speaker"] for row in rows}:
         raise ValueError("Training and test speakers overlap")
-    # Check test metadata without choosing another validation split.
     if any(
-        row.get("noise_partition") not in (None, "", "test")
-        for row in test_rows
+        row.get("noise_partition") not in (None, "", "test") for row in rows
     ):
         raise ValueError("Test noise partition must be test")
-    test_set = RIRSpoofDataset(test_real, test_spoof)
-    test_names = [path.name for path in test_set.files]
-    expected_names = [
-        row[column]
-        for row in test_rows
-        for column in ("real_file", "spoofed_file")
-    ]
-    if len(set(test_names)) != len(test_names) or sorted(test_names) != sorted(
-        expected_names
-    ):
-        raise ValueError("Test files do not match test_metadata.csv")
+
+    check_files(RIRSpoofDataset(test), rows)

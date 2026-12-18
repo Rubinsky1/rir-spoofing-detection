@@ -14,6 +14,7 @@ from model.data.dataset import (
     speaker_split_indices,
     validate_test_split,
 )
+from model.data.layout import DatasetSplit
 
 BATCH_SIZE = 16
 device = torch.accelerator.current_accelerator(
@@ -63,10 +64,7 @@ def train_epoch(model, loader, criterion, optimizer):
 
 
 def train_model(
-    train_real,
-    train_spoof,
-    test_real,
-    test_spoof,
+    dataset_dir: Path,
     epochs=EPOCHS,
     output=MODEL_DIR / "rir_spoof_detector_robust.pth",
     initial_weights=None,
@@ -82,18 +80,18 @@ def train_model(
     output.parent.mkdir(parents=True, exist_ok=True)
 
     torch.manual_seed(42)
-    train_set = RIRSpoofDataset(train_real, train_spoof, mode="augment")
-    metadata_path = Path(train_real).parent.parent / "train_metadata.csv"
-    train_indices, val_indices = speaker_split_indices(train_set, metadata_path)
-    validate_test_split(metadata_path, test_real, test_spoof)
+    train = DatasetSplit(dataset_dir, "train")
+    test = DatasetSplit(dataset_dir, "test")
+    rows = train.read_pairs("speaker")
+    train_set = RIRSpoofDataset(train, mode="augment")
+    train_indices, val_indices = speaker_split_indices(train_set, rows)
+    validate_test_split(rows, test)
 
     # Select the checkpoint across all three validation conditions.
     modes = EVALUATION_MODES
     val_loaders = {
         mode: DataLoader(
-            Subset(
-                RIRSpoofDataset(train_real, train_spoof, mode=mode), val_indices
-            ),
+            Subset(RIRSpoofDataset(test, mode=mode), val_indices),
             batch_size=BATCH_SIZE,
             shuffle=False,
         )
@@ -156,7 +154,7 @@ def train_model(
     )
 
     for mode in modes:
-        test_set = RIRSpoofDataset(test_real, test_spoof, mode=mode)
+        test_set = RIRSpoofDataset(test, mode=mode)
         test_loader = DataLoader(test_set, batch_size=BATCH_SIZE, shuffle=False)
         real, spoof = evaluate(model, test_loader)
         print(f"Test {mode}: real {real:.1%}, spoof {spoof:.1%}", flush=True)
