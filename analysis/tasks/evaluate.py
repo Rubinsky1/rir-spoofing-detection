@@ -3,8 +3,10 @@
 import csv
 from pathlib import Path
 
+from torch import nn
+
 from model.data.layout import DatasetSplit
-from model.inference import load_detector, predict_spoof_score
+from model.inference import predict_spoof_score
 
 
 def evaluate_pairs(model, source, pairs, mode):
@@ -61,6 +63,7 @@ def print_summary(counts, ordered, pair_count):
 
 
 def evaluate_dataset(
+    model: nn.Module,
     dataset: Path,
     split: str,
     mode: str,
@@ -71,7 +74,6 @@ def evaluate_dataset(
 
     source = DatasetSplit(dataset, split)
     pairs = source.read_pairs("pair_id")[:limit]
-    model = load_detector()
     counts, ordered, rows = evaluate_pairs(model, source, pairs, mode)
     print_summary(counts, ordered, len(pairs))
 

@@ -4,6 +4,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from model.architectures import ARCHITECTURES, DEFAULT_ARCHITECTURE
 from model.config import DATASET_DIR, EPOCHS, VOICES_DIR, environment_path
 
 
@@ -39,6 +40,9 @@ def build_parser() -> argparse.ArgumentParser:
     train = commands.add_parser(
         "train", help="Train and save the best validation checkpoint"
     )
+    train.add_argument(
+        "--architecture", choices=ARCHITECTURES, default=DEFAULT_ARCHITECTURE
+    )
     train.add_argument("--dataset-dir", type=Path, default=DATASET_DIR)
     train.add_argument("--epochs", type=int, default=EPOCHS)
     train.add_argument(
@@ -52,9 +56,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def run(args: argparse.Namespace) -> None:
-    """
-    Import just the selected task so even training help works without PyTorch.
-    """
+    """Load only the selected task to keep command help fast."""
 
     if args.command == "prepare":
         from model.voices.prepare import prepare_dataset
@@ -76,6 +78,7 @@ def run(args: argparse.Namespace) -> None:
 
         train_model(
             dataset_dir=args.dataset_dir,
+            architecture=args.architecture,
             epochs=args.epochs,
             output=args.output,
             initial_weights=args.init_weights,

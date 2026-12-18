@@ -7,7 +7,7 @@ import torch.nn as nn
 import torch.optim as optim
 from torch.utils.data import DataLoader, Subset
 
-from model.architectures.cnn import RIRSpoofDetector
+from model.architectures import DEFAULT_ARCHITECTURE, build_detector
 from model.config import EPOCHS, EVALUATION_MODES, MODEL_DIR
 from model.data.dataset import (
     RIRSpoofDataset,
@@ -68,6 +68,7 @@ def train_model(
     epochs=EPOCHS,
     output=MODEL_DIR / "rir_spoof_detector_robust.pth",
     initial_weights=None,
+    architecture: str = DEFAULT_ARCHITECTURE,
 ):
     """Train the CNN, select weights on validation and evaluate on test."""
 
@@ -107,7 +108,7 @@ def train_model(
         Subset(train_set, train_indices), batch_size=BATCH_SIZE, shuffle=True
     )
 
-    model = RIRSpoofDetector().to(device)
+    model = build_detector(architecture).to(device)
     if initial_weights is not None:
         print(
             "Initial checkpoint provenance may affect the independence of the test results."

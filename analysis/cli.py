@@ -5,6 +5,7 @@ import json
 import sys
 from pathlib import Path
 
+from model.architectures import ARCHITECTURES, DEFAULT_ARCHITECTURE
 from model.config import EVALUATION_MODES, VOICES_DIR, environment_path
 from model.errors import CheckpointError, InvalidAudioError
 
@@ -35,6 +36,18 @@ def build_parser() -> argparse.ArgumentParser:
         "--csv", type=Path, help="New CSV for per-file scores"
     )
 
+    for command in (predict, evaluate):
+        command.add_argument(
+            "--architecture",
+            choices=ARCHITECTURES,
+            default=DEFAULT_ARCHITECTURE,
+        )
+        command.add_argument(
+            "--checkpoint",
+            type=Path,
+            help="Override RIR_CHECKPOINT for this run",
+        )
+
     rir = commands.add_parser(
         "apply-rir", help="Add room 1, microphone 1 from VOiCES"
     )
@@ -53,21 +66,26 @@ def build_parser() -> argparse.ArgumentParser:
 def run(args: argparse.Namespace) -> None:
     """Load only the selected task. Adding a room response needs no detector."""
 
+    if args.command == "apply-rir":
+        from analysis.tasks.apply_rir import manipulate
+
+        manipulate(args.audio, args.output, args.voices_dir)
+        return
+
+    from model.inference import load_detector
+
+    model = load_detector(args.checkpoint, args.architecture)
     if args.command == "predict":
         from analysis.tasks.predict import analyse
 
         # The backend reads the entire output as a single JSON object.
-        print(json.dumps(analyse(args.audio), allow_nan=False))
+        print(json.dumps(analyse(model, args.audio), allow_nan=False))
     elif args.command == "evaluate":
         from analysis.tasks.evaluate import evaluate_dataset
 
         evaluate_dataset(
-            args.dataset, args.split, args.mode, args.limit, args.csv
+            model, args.dataset, args.split, args.mode, args.limit, args.csv
         )
-    elif args.command == "apply-rir":
-        from analysis.tasks.apply_rir import manipulate
-
-        manipulate(args.audio, args.output, args.voices_dir)
 
 
 def main(argv: list[str] | None = None) -> int:

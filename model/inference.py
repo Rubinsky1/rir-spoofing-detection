@@ -1,21 +1,25 @@
 """Load a trained detector and score individual recordings."""
 
 import math
+from pathlib import Path
 
 import torch
 
-from model.architectures.cnn import RIRSpoofDetector
+from model.architectures import DEFAULT_ARCHITECTURE, build_detector
 from model.audio.preprocessing import AudioPreprocessor
 from model.config import DEFAULT_CHECKPOINT, environment_path
 from model.errors import CheckpointError, InvalidAudioError
 
 
-def load_detector():
+def load_detector(
+    checkpoint: Path | None = None, architecture: str = DEFAULT_ARCHITECTURE
+) -> torch.nn.Module:
     """Load the configured checkpoint on the CPU for inference."""
 
-    checkpoint = environment_path("RIR_CHECKPOINT", DEFAULT_CHECKPOINT)
+    if checkpoint is None:
+        checkpoint = environment_path("RIR_CHECKPOINT", DEFAULT_CHECKPOINT)
 
-    model = RIRSpoofDetector()
+    model = build_detector(architecture)
 
     try:
         state = torch.load(checkpoint, map_location="cpu", weights_only=True)
@@ -30,7 +34,9 @@ def load_detector():
     return model
 
 
-def predict_spoof_score(model, audio_path, mode="standard"):
+def predict_spoof_score(
+    model: torch.nn.Module, audio_path: str | Path, mode: str = "standard"
+):
     """
     Return the sigmoid spoof score in [0, 1], not a calibrated probability.
     """
@@ -53,7 +59,7 @@ def predict_spoof_score(model, audio_path, mode="standard"):
     return score
 
 
-def predict_audio(model, audio_path):
+def predict_audio(model: torch.nn.Module, audio_path: str | Path) -> None:
     """Print the prediction for manual terminal-based checks."""
 
     prob = predict_spoof_score(model, audio_path)

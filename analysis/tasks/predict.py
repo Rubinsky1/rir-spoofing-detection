@@ -1,15 +1,16 @@
-"""Load a checkpoint and expose single-file inference as JSON."""
+"""Score one file and report the fields expected by the app."""
 
 from pathlib import Path
 
-from model.inference import load_detector, predict_spoof_score
+from torch import nn
+
+from model.inference import predict_spoof_score
 
 
-def analyse(path: Path) -> dict[str, str | int | bool | float]:
+def analyse(
+    model: nn.Module, path: Path
+) -> dict[str, str | int | bool | float]:
     """Return the file metadata, spoof score and binary prediction."""
-
-    path = Path(path)
-    model = load_detector()
 
     score = predict_spoof_score(model, path)
 
