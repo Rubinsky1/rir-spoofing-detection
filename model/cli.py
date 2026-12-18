@@ -1,0 +1,111 @@
+"""Command-line options for preparing recordings and training a detector."""
+
+import argparse
+import sys
+from pathlib import Path
+
+from model.config import DATASET_DIR, EPOCHS, VOICES_DIR, environment_path
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Describe the three steps that turn VOiCES recordings into a model."""
+
+    parser = argparse.ArgumentParser(
+        prog="python -m model", description=__doc__
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    prepare = commands.add_parser("prepare", help="Build matched VOiCES pairs")
+    prepare.add_argument("--output-dir", type=Path, default=DATASET_DIR)
+    prepare.add_argument(
+        "--limit-per-split", type=int, help="Maximum pairs per split"
+    )
+
+    augment = commands.add_parser(
+        "augment", help="Mix in matched background noise"
+    )
+    augment.add_argument("--input-dir", type=Path, required=True)
+    augment.add_argument("--output-dir", type=Path, required=True)
+
+    for command in (prepare, augment):
+        command.add_argument(
+            "--voices-dir",
+            type=Path,
+            default=environment_path("VOiCES_DIR", VOICES_DIR),
+            help="Extracted devkit directory (defaults to VOICES_DIR)",
+        )
+        command.add_argument("--seed", type=int, default=42)
+
+    train = commands.add_parser(
+        "train", help="Train and save the best validation checkpoint"
+    )
+    train.add_argument("--dataset-dir", type=Path, default=DATASET_DIR)
+    train.add_argument("--epochs", type=int, default=EPOCHS)
+    train.add_argument(
+        "--output", type=Path, required=True, help="New checkpoint file"
+    )
+    train.add_argument(
+        "--init-weights", type=Path, help="Optional starting checkpoint"
+    )
+
+    return parser
+
+
+def run(args: argparse.Namespace) -> None:
+    """
+    Import just the selected task so even training help works without PyTorch.
+    """
+
+    if args.command == "prepare":
+        from model.prepare_data import prepare_dataset
+
+        prepare_dataset(
+            args.voices_dir, args.output_dir, args.limit_per_split, args.seed
+        )
+    elif args.command == "augment":
+        from model.augment_data import build_broad_dataset
+
+        build_broad_dataset(
+            args.input_dir,
+            args.voices_dir / "distant-16k" / "distractors",
+            args.output_dir,
+            args.seed,
+        )
+    elif args.command == "train":
+        from model.train_detector import train_model
+
+        train_model(
+            train_real=args.dataset_dir / "train" / "real",
+            train_spoof=args.dataset_dir / "train" / "spoofed",
+            test_real=args.dataset_dir / "test" / "real",
+            test_spoof=args.dataset_dir / "test" / "spoofed",
+            epochs=args.epochs,
+            output=args.output,
+            initial_weights=args.init_weights,
+        )
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Check user input before reading audio or starting a training run."""
+
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    if (
+        args.command == "prepare"
+        and args.limit_per_split is not None
+        and args.limit_per_split < 1
+    ):
+        parser.error("--limit-per-split must be positive")
+    if args.command in ("prepare", "augment") and args.output_dir.exists():
+        parser.error(f"Output already exists: {args.output_dir}")
+    if args.command == "train" and args.epochs < 1:
+        parser.error("--epochs must be positive")
+
+    try:
+        run(args)
+    except (OSError, ValueError, RuntimeError) as exc:
+        print(f"{args.command} failed: {exc}", file=sys.stderr)
+        return 1
+
+    return 0

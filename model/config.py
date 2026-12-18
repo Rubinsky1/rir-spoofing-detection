@@ -10,6 +10,7 @@ DATASET_DIR = MODEL_DIR / "dataset_voices"
 DEFAULT_CHECKPOINT = ROOT_DIR / "rir_spoof_detector.pth"
 
 SAMPLE_RATE = 16_000
+EPOCHS = 15
 
 
 def environment_path(name: str, default: Path) -> Path:

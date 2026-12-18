@@ -1,6 +1,5 @@
 """Expand matched VOiCES pairs with shared background noise."""
 
-import argparse
 import csv
 import shutil
 from pathlib import Path
@@ -8,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-from model.config import SAMPLE_RATE, VOICES_DIR, environment_path
+from model.config import SAMPLE_RATE
 from model.splits import validation_speakers
 
 NOISE_TYPES = ("babb", "musi", "tele")
@@ -244,32 +243,3 @@ def build_broad_dataset(input_dir, noise_dir, output_dir, seed=42):
         augment_split(
             split, rows, input_dir, noise_dir, output_dir, val_speakers, rng
         )
-
-
-def main():
-    """Parse paths and launch background augmentation."""
-
-    parser = argparse.ArgumentParser(
-        description="Add matched VOiCES background noise"
-    )
-    parser.add_argument("--input-dir", type=Path, required=True)
-    parser.add_argument(
-        "--voices-dir",
-        type=Path,
-        default=environment_path("VOICES_DIR", VOICES_DIR),
-    )
-    parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--seed", type=int, default=42)
-
-    args = parser.parse_args()
-
-    build_broad_dataset(
-        args.input_dir,
-        args.voices_dir / "distant-16k" / "distractors",
-        args.output_dir,
-        args.seed,
-    )
-
-
-if __name__ == "__main__":
-    main()

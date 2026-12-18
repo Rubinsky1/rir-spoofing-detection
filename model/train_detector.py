@@ -1,6 +1,5 @@
 """Train the RIR spoofing detector and evaluate the best checkpoint."""
 
-import argparse
 from pathlib import Path
 
 import torch
@@ -8,7 +7,7 @@ import torch.nn as nn
 import torch.optim as optim
 from torch.utils.data import DataLoader, Subset
 
-from model.config import DATASET_DIR, MODEL_DIR
+from model.config import EPOCHS, MODEL_DIR
 from model.dataset import (
     RIRSpoofDataset,
     speaker_split_indices,
@@ -23,7 +22,6 @@ from model.preprocessing import AudioPreprocessor as AudioPreprocessor
 from model.preprocessing import InvalidAudioError as InvalidAudioError
 
 BATCH_SIZE = 16
-EPOCHS = 15
 device = torch.accelerator.current_accelerator(
     check_available=True
 ) or torch.device("cpu")
@@ -172,29 +170,9 @@ def train_model(
     return model
 
 
-def main():
-    """Read training options and launch the training pipeline."""
-
-    parser = argparse.ArgumentParser(
-        description="Train the RIR spoofing detector"
-    )
-    parser.add_argument("--epochs", type=int, default=EPOCHS)
-    parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--init-weights", type=Path)
-    parser.add_argument("--dataset-dir", type=Path, default=DATASET_DIR)
-
-    args = parser.parse_args()
-
-    train_model(
-        train_real=args.dataset_dir / "train" / "real",
-        train_spoof=args.dataset_dir / "train" / "spoofed",
-        test_real=args.dataset_dir / "test" / "real",
-        test_spoof=args.dataset_dir / "test" / "spoofed",
-        epochs=args.epochs,
-        output=args.output,
-        initial_weights=args.init_weights,
-    )
-
-
 if __name__ == "__main__":
-    main()
+    import sys
+
+    from model.cli import main
+
+    raise SystemExit(main(["train", *sys.argv[1:]]))

@@ -1,16 +1,13 @@
 """Build paired physical and digitally reverberated VOiCES recordings."""
 
-import argparse
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import soundfile as sf
 
-from model.config import DATASET_DIR, SAMPLE_RATE, VOICES_DIR, environment_path
+from model.config import SAMPLE_RATE
 from model.rir import create_spoofed, load_audio, load_rir
-
-OUTPUT_DIR = DATASET_DIR
 
 
 def read_split(voices_dir, split, limit, seed):
@@ -117,46 +114,23 @@ def prepare_split(recordings, split, voices_dir, output_dir, rirs):
     print(f"prep done {split}: {len(metadata)} real + {len(metadata)} spoofed")
 
 
-def main():
-    """Parse preparation options and build the train and test splits."""
+def prepare_dataset(
+    voices_dir: Path, output_dir: Path, limit: int | None = None, seed: int = 42
+) -> None:
+    """Build the training and test pairs using the same selection settings."""
 
-    parser = argparse.ArgumentParser(
-        description="Prepare matched VOiCES audio pairs"
-    )
+    if limit is not None and limit < 1:
+        raise ValueError("The pair limit must be positive")
+    if output_dir.exists():
+        raise FileExistsError(f"Output already exists: {output_dir}")
 
-    parser.add_argument(
-        "--voices-dir",
-        type=Path,
-        default=environment_path("VOICES_DIR", VOICES_DIR),
-    )
-    parser.add_argument("--output-dir", type=Path, default=OUTPUT_DIR)
-    parser.add_argument(
-        "--limit-per-split", type=int, help="Maximum pairs in each split"
-    )
-    parser.add_argument("--seed", type=int, default=42)
-
-    args = parser.parse_args()
-
-    if args.limit_per_split is not None and args.limit_per_split < 1:
-        parser.error("--limit-per-split must be positive")
-    if args.output_dir.exists():
-        parser.error(
-            f"Output already exists: {args.output_dir}; choose a new directory"
-        )
-
-    train = read_split(
-        args.voices_dir, "train", args.limit_per_split, args.seed
-    )
-    test = read_split(args.voices_dir, "test", args.limit_per_split, args.seed)
+    train = read_split(voices_dir, "train", limit, seed)
+    test = read_split(voices_dir, "test", limit, seed)
     for column in ("source", "speaker"):
         overlap = set(train[column]) & set(test[column])
         print(f"Selected train/test {column} overlap: {len(overlap)}")
 
     rirs = {}
-    prepare_split(train, "train", args.voices_dir, args.output_dir, rirs)
-    prepare_split(test, "test", args.voices_dir, args.output_dir, rirs)
-    print(f"DONE: dataset saved to: {args.output_dir}")
-
-
-if __name__ == "__main__":
-    main()
+    prepare_split(train, "train", voices_dir, output_dir, rirs)
+    prepare_split(test, "test", voices_dir, output_dir, rirs)
+    print(f"DONE: dataset saved to: {output_dir}")
