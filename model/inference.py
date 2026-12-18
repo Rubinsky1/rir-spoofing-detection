@@ -7,8 +7,9 @@ import torch
 
 from model.architectures import DEFAULT_ARCHITECTURE, build_detector
 from model.audio.preprocessing import AudioPreprocessor
+from model.checkpoints import load_weights
 from model.config import DEFAULT_CHECKPOINT, environment_path
-from model.errors import CheckpointError, InvalidAudioError
+from model.errors import InvalidAudioError
 
 
 def load_detector(
@@ -21,14 +22,7 @@ def load_detector(
 
     model = build_detector(architecture)
 
-    try:
-        state = torch.load(checkpoint, map_location="cpu", weights_only=True)
-        model.load_state_dict(state)
-    except Exception as exc:
-        raise CheckpointError(
-            f"Cannot load checkpoint {checkpoint}: {exc}"
-        ) from exc
-
+    load_weights(model, checkpoint)
     model.eval()
 
     return model
@@ -37,9 +31,7 @@ def load_detector(
 def predict_spoof_score(
     model: torch.nn.Module, audio_path: str | Path, mode: str = "standard"
 ):
-    """
-    Return the sigmoid spoof score in [0, 1], not a calibrated probability.
-    """
+    """Return a score between zeor and one. It is not calibrated."""
 
     model.eval()
     model_device = next(model.parameters()).device

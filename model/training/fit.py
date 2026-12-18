@@ -8,6 +8,7 @@ import torch.optim as optim
 from torch.utils.data import DataLoader, Subset
 
 from model.architectures import DEFAULT_ARCHITECTURE, build_detector
+from model.checkpoints import load_weights
 from model.config import EPOCHS, EVALUATION_MODES, MODEL_DIR
 from model.data.dataset import (
     RIRSpoofDataset,
@@ -113,9 +114,7 @@ def train_model(
         print(
             "Initial checkpoint provenance may affect the independence of the test results."
         )
-        model.load_state_dict(
-            torch.load(initial_weights, map_location=device, weights_only=True)
-        )
+        load_weights(model, initial_weights)
 
     criterion = nn.BCEWithLogitsLoss()
     optimizer = optim.Adam(model.parameters(), lr=1e-3, weight_decay=1e-4)
@@ -147,9 +146,7 @@ def train_model(
             torch.save(model.state_dict(), output)
 
     # Evaluate the best validation checkpoint, not the last epoch.
-    model.load_state_dict(
-        torch.load(output, map_location=device, weights_only=True)
-    )
+    load_weights(model, output)
     print(
         f"Best validation balanced accuracy: {best_acc:.2%}. Saved to {output}"
     )
