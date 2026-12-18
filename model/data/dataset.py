@@ -6,8 +6,8 @@ from pathlib import Path
 import torch
 from torch.utils.data import Dataset
 
-from model.preprocessing import AudioPreprocessor
-from model.splits import validation_speakers
+from model.audio.preprocessing import AudioPreprocessor
+from model.data.splits import validation_speakers
 
 
 def wav_files(directory):

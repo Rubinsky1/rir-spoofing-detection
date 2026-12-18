@@ -4,10 +4,10 @@ import math
 
 import torch
 
+from model.architectures.cnn import RIRSpoofDetector
+from model.audio.preprocessing import AudioPreprocessor
 from model.config import DEFAULT_CHECKPOINT, environment_path
-from model.detector import RIRSpoofDetector
 from model.errors import CheckpointError, InvalidAudioError
-from model.preprocessing import AudioPreprocessor
 
 
 def load_detector():

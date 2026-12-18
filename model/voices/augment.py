@@ -8,7 +8,7 @@ import numpy as np
 import soundfile as sf
 
 from model.config import SAMPLE_RATE
-from model.splits import validation_speakers
+from model.data.splits import validation_speakers
 
 NOISE_TYPES = ("babb", "musi", "tele")
 PARTITIONS = {"train": (0.0, 0.6), "validation": (0.6, 0.8), "test": (0.8, 1.0)}

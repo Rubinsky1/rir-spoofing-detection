@@ -7,8 +7,8 @@ import numpy as np
 import soundfile as sf
 from scipy.signal import resample_poly
 
+from model.audio.rir import create_spoofed, load_rir
 from model.config import SAMPLE_RATE, VOICES_DIR, environment_path
-from model.rir import create_spoofed, load_rir
 
 MAX_UPLOAD_BYTES = 100 * 1024 * 1024
 

@@ -57,13 +57,13 @@ def run(args: argparse.Namespace) -> None:
     """
 
     if args.command == "prepare":
-        from model.prepare_data import prepare_dataset
+        from model.voices.prepare import prepare_dataset
 
         prepare_dataset(
             args.voices_dir, args.output_dir, args.limit_per_split, args.seed
         )
     elif args.command == "augment":
-        from model.augment_data import build_broad_dataset
+        from model.voices.augment import build_broad_dataset
 
         build_broad_dataset(
             args.input_dir,
@@ -72,7 +72,7 @@ def run(args: argparse.Namespace) -> None:
             args.seed,
         )
     elif args.command == "train":
-        from model.train_detector import train_model
+        from model.training.fit import train_model
 
         train_model(
             train_real=args.dataset_dir / "train" / "real",

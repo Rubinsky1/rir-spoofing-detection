@@ -7,7 +7,7 @@ import pandas as pd
 import soundfile as sf
 
 from model.config import SAMPLE_RATE
-from model.rir import create_spoofed, load_audio, load_rir
+from model.audio.rir import create_spoofed, load_audio, load_rir
 
 
 def read_split(voices_dir, split, limit, seed):
