@@ -6,7 +6,12 @@ import {
   releaseRecording,
 } from "../audio/recording.js";
 
-/** Clean up after a device error or a session switch. */
+/** @typedef {import("../audio/recording.js").Recording} Recording */
+
+/**
+ * Clean up after a device error or a session switch.
+ * @param {Recording} recording
+ */
 function discard(recording) {
   releaseRecording(recording).catch((error) =>
     console.error("Failed to close microphone:", error),
@@ -21,6 +26,7 @@ export function useRecorder(onFile) {
   const [status, setStatus] = useState("idle");
   const [error, setError] = useState("");
   const mounted = useRef(false);
+  /** @type {import("react").RefObject<Recording | null>} */
   const recordingRef = useRef(null);
 
   useEffect(() => {
@@ -32,7 +38,10 @@ export function useRecorder(onFile) {
     };
   }, []);
 
-  /** Request permission and start collecting mono samples. */
+  /**
+   * Request permission and start collecting mono samples.
+   * @param {boolean} manipulateRir Add a room response when recording stops.
+   */
   async function start(manipulateRir) {
     setError("");
     if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext) {
@@ -43,6 +52,7 @@ export function useRecorder(onFile) {
     }
 
     setStatus("requesting");
+    /** @type {Recording | undefined} */
     let recording;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -55,7 +65,7 @@ export function useRecorder(onFile) {
       }
 
       recordingRef.current = recording;
-      connectRecording(recording, (message) => {
+      const context = connectRecording(recording, (message) => {
         if (recordingRef.current !== recording) return;
         recordingRef.current = null;
         discard(recording);
@@ -63,7 +73,7 @@ export function useRecorder(onFile) {
         setStatus("idle");
       });
 
-      await recording.context.resume();
+      await context.resume();
       if (recordingRef.current === recording) setStatus("recording");
     } catch (error) {
       if (!mounted.current || (recording && recordingRef.current !== recording))
