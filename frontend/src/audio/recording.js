@@ -3,7 +3,10 @@ import { encodeWav, WAV_HEADER_BYTES } from "./wav.js";
 
 /** Release the microphone and the audio graph for a recording. */
 export async function releaseRecording(recording) {
-  recording.processor?.disconnect();
+  if (recording.processor) {
+    recording.processor.onaudioprocess = null;
+    recording.processor.disconnect();
+  }
   recording.source?.disconnect();
   recording.stream.getTracks().forEach((track) => track.stop());
 
@@ -13,7 +16,15 @@ export async function releaseRecording(recording) {
 }
 
 /** Connect the microphone to a PCM capture node. */
-export function connectRecording(recording) {
+export function connectRecording(recording, onInterrupted) {
+  recording.stream.getAudioTracks()[0].addEventListener(
+    "ended",
+    () => {
+      onInterrupted("The microphone disconnected unexpectedly.");
+    },
+    { once: true },
+  );
+
   recording.context = new AudioContext();
   recording.source = recording.context.createMediaStreamSource(
     recording.stream,
@@ -22,7 +33,16 @@ export function connectRecording(recording) {
   // Capture PCM directly to avoid browser-specific encoded recording formats.
   recording.processor = recording.context.createScriptProcessor(4096, 1, 1);
   recording.processor.onaudioprocess = (event) => {
-    const samples = new Float32Array(event.inputBuffer.getChannelData(0));
+    // Stop at the upload limit instead of keeping an unbounded list of samples.
+    const channel = event.inputBuffer.getChannelData(0);
+    if (
+      WAV_HEADER_BYTES + (recording.length + channel.length) * 2 >
+      MAX_UPLOAD_BYTES
+    ) {
+      onInterrupted("The recording exceeds 100 MB.");
+      return;
+    }
+    const samples = new Float32Array(channel);
     recording.chunks.push(samples);
     recording.length += samples.length;
   };
