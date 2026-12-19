@@ -20,7 +20,7 @@ Start the frontend in another terminal.
 npm run dev:frontend
 ```
 
-Open <http://localhost:5173>. Upload a WAV or allow microphone access to record. Export completed analyses as CSV.
+Open <http://localhost:5173>. Upload a WAV or record with your microphone, then click **Analyse**. You can export the results of the current session as CSV. Stop recording before switching sessions to keep the clip.
 
 The included `rir_spoof_detector.pth` scores the first four seconds at 16 kHz, padding shorter clips. The score is not a calibrated probability or proof of manipulation.
 
@@ -35,7 +35,9 @@ VOICES_DIR="E:/Datasets/VOiCES_devkit"
 RIR_CHECKPOINT=rir_spoof_detector.pth
 ```
 
-Restart the backend after editing `.env`. For Python commands, use `uv run --no-sync --env-file .env python -m ...` to load it. Command-line options take precedence over shell variables, then `.env`, then project defaults. Relative paths in `.env` start at the repository root.
+Restart the backend after editing `.env`. If port 3001 is busy, set `PORT` to a free port and restart both the backend and frontend.
+
+For Python commands, use `uv run --no-sync --env-file .env python -m ...` to load it. Command-line options take precedence over shell variables, then `.env`, then project defaults. Relative paths in `.env` start at the repository root.
 
 ## Python tools
 
@@ -82,11 +84,23 @@ Prefer an available [student workstation](https://rel.liacs.nl/LLW). Use [REL co
 
 ## Development
 
+### Application
+
+- `backend/server.js` starts the API. In `backend/src/`, `routes.js` handles requests and `audio.js` manages temporary files. `python.js` runs `python -m analysis predict` or `python -m analysis apply-rir`.
+- `frontend/src/App.jsx` connects the active session to the player, recorder and results. Look in `audio/` for recording and waveform code, `sessions/` for the queue and CSV export, and `api/` for uploads.
+- `shared/audioApi.mjs` defines the routes, the 100 MiB upload limit and the prediction fields used on both sides.
+
+Each browser tab sends one prediction at a time across its sessions. Removing a waiting file skips its upload. A prediction already running on the server finishes in the background.
+
+### Python
+
 Each package parses arguments in `cli.py`. The analysis commands live in `analysis/tasks/` and share the detector with `model/`.
 
 - `model/audio/` prepares waveforms and log-mel features. `model/training/` runs the training loop.
 - `model/architectures/` contains the default `cnn`. Register a new constructor in `__init__.py` to select it with `--architecture` for training, prediction and evaluation. Each network returns one logit per clip.
 - `model/voices/` reads the devkit. Other datasets can use the same paired WAV directories and CSV files defined in `model/data/layout.py`.
+
+### Checks
 
 ```bash
 npm run build
