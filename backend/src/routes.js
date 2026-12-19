@@ -1,6 +1,6 @@
 import { ANALYSE_PATH, RIR_PATH } from "../../shared/audioApi.mjs";
 import { analyse, manipulateRir } from "./audio.js";
-import { readUpload, sendJson, uploadFilename } from "./http";
+import { readUpload, sendJson, uploadFilename } from "./http.js";
 
 /** Only prediction errors use the exit codes defined by analysis/cli.py. */
 function sendPredictionError(res, error) {
@@ -41,7 +41,7 @@ export async function handleRequest(req, res) {
     res.end(wav);
   } catch (error) {
     if (res.destroyed) return;
-    // Keep local paths and Python tracebackes out of the HTTP response.
+    // Keep local paths and Python tracebacks out of the HTTP response.
     console.error(req.url, error.message);
     if (req.url === ANALYSE_PATH) return sendPredictionError(res, error);
     sendJson(res, 500, {

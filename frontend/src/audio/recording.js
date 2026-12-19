@@ -1,4 +1,4 @@
-import { MAX_UPLOAD_BYTES } from "../audioConfig.js";
+import { MAX_UPLOAD_BYTES } from "../../../shared/audioApi.mjs";
 import { encodeWav, WAV_HEADER_BYTES } from "./wav.js";
 
 /**

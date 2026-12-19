@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { PYTHON, PYTHON_TIMEOUT_MS, ROOT_DIR } from "./config";
+import { PYTHON, PYTHON_TIMEOUT_MS, ROOT_DIR } from "./config.js";
 
 const execute = promisify(execFile);
 

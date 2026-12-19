@@ -1,6 +1,6 @@
 import { MAX_UPLOAD_BYTES } from "../../shared/audioApi.mjs";
 
-/** Send a JSON object unless the browser has already cloesd the connection. */
+/** Send a JSON object unless the browser has already closed the connection. */
 export function sendJson(res, status, body) {
   if (res.destroyed) return;
   res.writeHead(status, { "Content-Type": "application/json" });

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { analyseFile } from "../api/audio";
+import { analyseFile } from "../api/audio.js";
 import {
   addSession,
   closeSession,

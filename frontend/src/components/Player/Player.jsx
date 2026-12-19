@@ -24,11 +24,11 @@ export default function Player({ file, status, error, onRemove }) {
 
     return () => {
       audio.pause();
-      URL.revokeObjectURL(objectUrl);
+      URL.revokeObjectURL(url);
     };
   }, [file]);
 
-  /** Convrt the clicked fraction of the waveform to seconds. */
+  /** Convert the clicked fraction of the waveform to seconds. */
   function seek(progress) {
     if (audioRef.current && duration) {
       audioRef.current.currentTime = progress * duration;
