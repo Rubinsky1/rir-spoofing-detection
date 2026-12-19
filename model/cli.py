@@ -32,7 +32,7 @@ def build_parser() -> argparse.ArgumentParser:
         command.add_argument(
             "--voices-dir",
             type=Path,
-            default=environment_path("VOiCES_DIR", VOICES_DIR),
+            default=environment_path("VOICES_DIR", VOICES_DIR),
             help="Extracted devkit directory (defaults to VOICES_DIR)",
         )
         command.add_argument("--seed", type=int, default=42)

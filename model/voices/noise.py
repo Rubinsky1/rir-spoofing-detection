@@ -13,7 +13,7 @@ PARTITIONS = {"train": (0.0, 0.6), "validation": (0.6, 0.8), "test": (0.8, 1.0)}
 
 
 def noise_bounds(frames: int, partition: str) -> tuple[int, int]:
-    """Convrt a noise partition to sample offsets."""
+    """Convert a noise partition to sample offsets."""
 
     start, end = PARTITIONS[partition]
     return int(frames * start), int(frames * end)
@@ -73,7 +73,7 @@ def mix_pair(
 def find_noise(noise_dir: Path, room: str, mic: str, kind: str) -> Path:
     """Find the distractor recording for this room and microphone."""
 
-    pattern = f"*-ms{int(mic):02d}-*.wav"
+    pattern = f"*-mc{int(mic):02d}-*.wav"
     matches = list((noise_dir / room / kind).glob(pattern))
     if len(matches) != 1:
         raise FileNotFoundError(
