@@ -1,3 +1,4 @@
+import { ANALYSE_PATH } from "../../../shared/audioApi.mjs";
 import { useCallback, useState } from "react";
 import { queueAnalysis } from "./analysisQueue";
 
@@ -103,7 +104,7 @@ export function useSessions() {
       });
       try {
         const result = await queueAnalysis(async () => {
-          const response = await fetch("/api/analyse", {
+          const response = await fetch(ANALYSE_PATH, {
             method: "POST",
             headers: { "X-Filename": encodeURIComponent(item.file.name) },
             body: item.file,

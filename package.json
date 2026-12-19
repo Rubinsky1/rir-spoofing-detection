@@ -14,8 +14,8 @@
     "dev:frontend": "npm run dev --workspace frontend",
     "build": "npm run build --workspace frontend",
     "preview:frontend": "npm run preview --workspace frontend",
-    "format": "prettier --write backend frontend .vscode package.json README.md",
-    "format:check": "prettier --check backend frontend .vscode package.json README.md"
+    "format": "prettier --write backend frontend shared .vscode package.json README.md",
+    "format:check": "prettier --check backend frontend shared .vscode package.json README.md"
   },
   "devDependencies": {
     "prettier": "^3.10.2"

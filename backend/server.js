@@ -1,15 +1,14 @@
-const http = require("node:http");
-const fs = require("node:fs/promises");
-const os = require("node:os");
-const path = require("node:path");
-const { execFile } = require("node:child_process");
-
-const PORT = process.env.PORT || 3001;
-const PYTHON =
-  process.env.PYTHON || (process.platform === "win32" ? "python" : "python3");
-const ROOT_DIR = path.resolve(__dirname, "..");
-const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
-const PYTHON_TIMEOUT_MS = 120_000;
+import { execFile } from "node:child_process";
+import fs from "node:fs/promises";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import {
+  ANALYSE_PATH,
+  RIR_PATH,
+  MAX_UPLOAD_BYTES,
+} from "../shared/audioApi.mjs";
+import { PORT, PYTHON, PYTHON_TIMEOUT_MS, ROOT_DIR } from "./src/config.js";
 
 /** Send a JSON response with the given HTTP status. */
 function sendJson(res, status, body) {
@@ -128,7 +127,7 @@ async function respondToUpload(req, res, buffer, manipulate) {
   }
 }
 
-/** Collect a raw audio upload, enforing the size limit before processing. */
+/** Collect a raw audio upload, enforcing the size limit before processing. */
 function handleUpload(req, res, manipulate = false) {
   const chunks = [];
   let size = 0;
@@ -157,9 +156,9 @@ function handleUpload(req, res, manipulate = false) {
 
 /** Route supported POST requests to the upload handler. */
 function handleRequest(req, res) {
-  if (req.method === "POST" && req.url === "/api/analyse")
+  if (req.method === "POST" && req.url === ANALYSE_PATH)
     return handleUpload(req, res);
-  if (req.method === "POST" && req.url === "/api/manipulate-rir")
+  if (req.method === "POST" && req.url === RIR_PATH)
     return handleUpload(req, res, true);
 
   sendJson(res, 404, { error: "Not found" });

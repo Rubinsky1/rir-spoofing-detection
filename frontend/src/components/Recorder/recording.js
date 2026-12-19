@@ -1,3 +1,4 @@
+import { RIR_PATH } from "../../../../shared/audioApi.mjs";
 import { MAX_UPLOAD_BYTES, WAV_HEADER_BYTES } from "../../audioConfig";
 import { encodeWav } from "./wav.js";
 
@@ -55,7 +56,7 @@ export function recordingToWav(recording) {
 
 /** Request an additional RIR from the backend and return its WAV response. */
 export async function applyExtraRir(wav) {
-  const response = await fetch("/api/manipulate-rir", {
+  const response = await fetch(RIR_PATH, {
     method: "POST",
     body: wav,
   });
