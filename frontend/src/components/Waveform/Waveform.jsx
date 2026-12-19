@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { WAVEFORM_BUCKETS } from "../../audioConfig";
+import { WAVEFORM_BUCKETS } from "../../audio/waveform.js";
 import styles from "./Waveform.module.css";
 
 const WIDTH = WAVEFORM_BUCKETS;
