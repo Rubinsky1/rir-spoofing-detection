@@ -8,7 +8,12 @@ import torch.optim as optim
 from torch.utils.data import DataLoader, Subset
 
 from model.architectures import DEFAULT_ARCHITECTURE, build_detector
-from model.checkpoints import load_weights
+from model.checkpoints import (
+    TrainingInfo,
+    load_weights,
+    read_checkpoint,
+    save_checkpoint,
+)
 from model.config import EPOCHS, EVALUATION_MODES, MODEL_DIR
 from model.data.dataset import (
     RIRSpoofDataset,
@@ -19,6 +24,7 @@ from model.data.layout import DatasetSplit
 from model.training.epochs import Loader, evaluate, train_epoch
 
 BATCH_SIZE = 16
+TRAINING_SEED = 42
 device = torch.accelerator.current_accelerator(
     check_available=True
 ) or torch.device("cpu")
@@ -61,7 +67,7 @@ def train_model(
     epochs: int = EPOCHS,
     output: Path = MODEL_DIR / "rir_spoof_detector_robust.pth",
     initial_weights: Path | None = None,
-    architecture: str = DEFAULT_ARCHITECTURE,
+    architecture: str | None = None,
 ) -> nn.Module:
     """Train a detector and evaluate the best validation checkpoint on test."""
 
@@ -73,18 +79,23 @@ def train_model(
         raise FileExistsError(f"Checkpoint already exists: {output}")
     output.parent.mkdir(parents=True, exist_ok=True)
 
-    torch.manual_seed(42)
-    train = DatasetSplit(dataset_dir, "train")
-    test = DatasetSplit(dataset_dir, "test")
-    train_loader, val_loaders = make_loaders(train, test)
-
-    model = build_detector(architecture).to(device)
-    if initial_weights is not None:
+    torch.manual_seed(TRAINING_SEED)
+    if initial_weights is None:
+        architecture = architecture or DEFAULT_ARCHITECTURE
+        model = build_detector(architecture)
+    else:
         print(
             "Initial checkpoint provenance may affect the independence "
             "of the test results."
         )
-        load_weights(model, initial_weights)
+        checkpoint = read_checkpoint(initial_weights, architecture)
+        architecture = checkpoint.architecture
+        model = checkpoint.build()
+    model.to(device)
+
+    train = DatasetSplit(dataset_dir, "train")
+    test = DatasetSplit(dataset_dir, "test")
+    train_loader, val_loaders = make_loaders(train, test)
 
     criterion = nn.BCEWithLogitsLoss()
     optimizer = optim.Adam(model.parameters(), lr=1e-3, weight_decay=1e-4)
@@ -115,7 +126,13 @@ def train_model(
 
         if val_acc > best_acc:
             best_acc = val_acc
-            torch.save(model.state_dict(), output)
+            training = TrainingInfo(
+                best_epoch=epoch + 1,
+                validation_balanced_accuracy=val_acc,
+                seed=TRAINING_SEED,
+                initialized_from_checkpoint=initial_weights is not None,
+            )
+            save_checkpoint(output, model, architecture, training)
 
     # The best validation score may have come from an earlier epoch.
     load_weights(model, output)

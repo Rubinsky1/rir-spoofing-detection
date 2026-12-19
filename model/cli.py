@@ -4,7 +4,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from model.architectures import ARCHITECTURES, DEFAULT_ARCHITECTURE
+from model.architectures import ARCHITECTURES
 from model.config import DATASET_DIR, EPOCHS, VOICES_DIR, environment_path
 
 
@@ -41,7 +41,9 @@ def build_parser() -> argparse.ArgumentParser:
         "train", help="Train and save the best validation checkpoint"
     )
     train.add_argument(
-        "--architecture", choices=ARCHITECTURES, default=DEFAULT_ARCHITECTURE
+        "--architecture",
+        choices=ARCHITECTURES,
+        help="Defaults to cnn or the architecture of --init-weights",
     )
     train.add_argument("--dataset-dir", type=Path, default=DATASET_DIR)
     train.add_argument("--epochs", type=int, default=EPOCHS)
