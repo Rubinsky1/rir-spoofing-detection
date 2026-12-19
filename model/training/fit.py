@@ -16,6 +16,7 @@ from model.data.dataset import (
     validate_test_split,
 )
 from model.data.layout import DatasetSplit
+from model.training.epochs import Loader, evaluate, train_epoch
 
 BATCH_SIZE = 16
 device = torch.accelerator.current_accelerator(
@@ -23,55 +24,46 @@ device = torch.accelerator.current_accelerator(
 ) or torch.device("cpu")
 
 
-def evaluate(model, loader):
-    """Return separate real and spoofed accuracies for a data loader."""
+def make_loaders(
+    train: DatasetSplit, test: DatasetSplit
+) -> tuple[Loader, dict[str, Loader]]:
+    """Reuse the same held-out speakers for all validation conditions."""
 
-    model.eval()
-    model_device = next(model.parameters()).device
-    correct = [0, 0]
-    total = [0, 0]
+    rows = train.read_pairs("speaker")
+    train_set = RIRSpoofDataset(train, mode="augment")
+    train_indices, val_indices = speaker_split_indices(train_set, rows)
+    validate_test_split(rows, test)
 
-    with torch.no_grad():
-        for specs, labels in loader:
-            specs, labels = specs.to(model_device), labels.to(model_device)
-            preds = (torch.sigmoid(model(specs)) >= 0.5).float()
-            for label in (0, 1):
-                mask = labels == label
-                correct[label] += ((preds == labels) & mask).sum().item()
-                total[label] += mask.sum().item()
+    val_loaders = {
+        mode: DataLoader(
+            Subset(RIRSpoofDataset(train, mode=mode), val_indices),
+            batch_size=BATCH_SIZE,
+            shuffle=False,
+        )
+        for mode in EVALUATION_MODES
+    }
 
-    if not all(total):
-        raise ValueError("Evaluation requires both real and spoofed audio.")
+    print(
+        f"Training: {len(train_indices)} wavs; "
+        f"validation: {len(val_indices)} wavs"
+        f" per condition (device: {device})"
+    )
 
-    return tuple(correct[i] / total[i] for i in (0, 1))
+    train_loader = DataLoader(
+        Subset(train_set, train_indices), batch_size=BATCH_SIZE, shuffle=True
+    )
 
-
-def train_epoch(model, loader, criterion, optimizer):
-    """Run one training epoch and return the sum of batch losses."""
-
-    model_device = next(model.parameters()).device
-    model.train()
-    train_loss = 0.0
-    for specs, labels in loader:
-        specs, labels = specs.to(model_device), labels.to(model_device)
-        optimizer.zero_grad()
-        outputs = model(specs)
-        loss = criterion(outputs, labels)
-        loss.backward()
-        optimizer.step()
-        train_loss += loss.item()
-
-    return train_loss
+    return train_loader, val_loaders
 
 
 def train_model(
     dataset_dir: Path,
-    epochs=EPOCHS,
-    output=MODEL_DIR / "rir_spoof_detector_robust.pth",
-    initial_weights=None,
+    epochs: int = EPOCHS,
+    output: Path = MODEL_DIR / "rir_spoof_detector_robust.pth",
+    initial_weights: Path | None = None,
     architecture: str = DEFAULT_ARCHITECTURE,
-):
-    """Train the CNN, select weights on validation and evaluate on test."""
+) -> nn.Module:
+    """Train a detector and evaluate the best validation checkpoint on test."""
 
     if epochs < 1:
         raise ValueError("epochs must be at least 1")
@@ -84,35 +76,13 @@ def train_model(
     torch.manual_seed(42)
     train = DatasetSplit(dataset_dir, "train")
     test = DatasetSplit(dataset_dir, "test")
-    rows = train.read_pairs("speaker")
-    train_set = RIRSpoofDataset(train, mode="augment")
-    train_indices, val_indices = speaker_split_indices(train_set, rows)
-    validate_test_split(rows, test)
-
-    # Select the checkpoint across all three validation conditions.
-    modes = EVALUATION_MODES
-    val_loaders = {
-        mode: DataLoader(
-            Subset(RIRSpoofDataset(test, mode=mode), val_indices),
-            batch_size=BATCH_SIZE,
-            shuffle=False,
-        )
-        for mode in modes
-    }
-
-    print(
-        f"Training: {len(train_indices)} wavs; validation: {len(val_indices)} wavs"
-        f" per condition (device: {device})"
-    )
-
-    train_loader = DataLoader(
-        Subset(train_set, train_indices), batch_size=BATCH_SIZE, shuffle=True
-    )
+    train_loader, val_loaders = make_loaders(train, test)
 
     model = build_detector(architecture).to(device)
     if initial_weights is not None:
         print(
-            "Initial checkpoint provenance may affect the independence of the test results."
+            "Initial checkpoint provenance may affect the independence "
+            "of the test results."
         )
         load_weights(model, initial_weights)
 
@@ -128,6 +98,7 @@ def train_model(
             mode: evaluate(model, loader)
             for mode, loader in val_loaders.items()
         }
+        # Each mode contributes two accuracies, one for each class.
         val_acc = sum(sum(scores) for scores in results.values()) / (
             2 * len(results)
         )
@@ -136,7 +107,8 @@ def train_model(
             for mode, (real, spoof) in results.items()
         )
         print(
-            f"Epoch {epoch + 1:02d}/{epochs} | Loss: {train_loss / len(train_loader):.4f}"
+            f"Epoch {epoch + 1:02d}/{epochs}"
+            f" | Loss: {train_loss / len(train_loader):.4f}"
             f" | Validation: {detail}",
             flush=True,
         )
@@ -145,13 +117,13 @@ def train_model(
             best_acc = val_acc
             torch.save(model.state_dict(), output)
 
-    # Evaluate the best validation checkpoint, not the last epoch.
+    # The best validation score may have come from an earlier epoch.
     load_weights(model, output)
     print(
         f"Best validation balanced accuracy: {best_acc:.2%}. Saved to {output}"
     )
 
-    for mode in modes:
+    for mode in EVALUATION_MODES:
         test_set = RIRSpoofDataset(test, mode=mode)
         test_loader = DataLoader(test_set, batch_size=BATCH_SIZE, shuffle=False)
         real, spoof = evaluate(model, test_loader)
