@@ -9,7 +9,7 @@ from model.config import DATASET_DIR, EPOCHS, VOICES_DIR, environment_path
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Describe the three steps that turn VOiCES recordings into a model."""
+    """Describe the available data preparation and training commands."""
 
     parser = argparse.ArgumentParser(
         prog="python -m model", description=__doc__
@@ -21,6 +21,12 @@ def build_parser() -> argparse.ArgumentParser:
     prepare.add_argument(
         "--limit-per-split", type=int, help="Maximum pairs per split"
     )
+
+    pairs = commands.add_parser(
+        "import-pairs", help="Copy real and spoofed WAVs listed in a CSV"
+    )
+    pairs.add_argument("manifest", type=Path)
+    pairs.add_argument("--output-dir", type=Path, required=True)
 
     augment = commands.add_parser(
         "augment", help="Mix in matched background noise"
@@ -66,6 +72,10 @@ def run(args: argparse.Namespace) -> None:
         prepare_dataset(
             args.voices_dir, args.output_dir, args.limit_per_split, args.seed
         )
+    elif args.command == "import-pairs":
+        from model.data.manifest import import_pairs
+
+        import_pairs(args.manifest, args.output_dir)
     elif args.command == "augment":
         from model.voices.augment import build_broad_dataset
 
@@ -99,7 +109,10 @@ def main(argv: list[str] | None = None) -> int:
         and args.limit_per_split < 1
     ):
         parser.error("--limit-per-split must be positive")
-    if args.command in ("prepare", "augment") and args.output_dir.exists():
+    if (
+        args.command in ("prepare", "augment", "import-pairs")
+        and args.output_dir.exists()
+    ):
         parser.error(f"Output already exists: {args.output_dir}")
     if args.command == "train" and args.epochs < 1:
         parser.error("--epochs must be positive")

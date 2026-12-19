@@ -1,0 +1,97 @@
+"""Import already paired recordings without a VOiCES installation."""
+
+import csv
+import hashlib
+import shutil
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import soundfile as sf
+
+from model.data.layout import DatasetSplit, PairRow
+from model.data.splits import check_groups, validation_speakers
+
+COLUMNS = ("source", "speaker", "room", "mic", "real_file", "spoofed_file")
+
+
+def read_manifest(path: Path) -> dict[str, list[PairRow]]:
+    """Read one row per pair and check group membership before copying audio."""
+
+    splits: dict[str, list[PairRow]] = {"train": [], "test": []}
+    with path.open(newline="", encoding="utf-8-sig") as file:
+        reader = csv.DictReader(file)
+        fields = reader.fieldnames or []
+        required = ("split", *COLUMNS)
+        if missing := set(required).difference(fields):
+            raise ValueError(f"Missing manifest columns: {sorted(missing)}")
+        if len(set(fields)) != len(fields):
+            raise ValueError("Duplicate manifest column")
+
+        for line, row in enumerate(reader, 2):
+            values = {key: (row[key] or "").strip() for key in required}
+            if None in row or not all(values.values()):
+                raise ValueError(f"Invalid manifest row {line}")
+            split = values.pop("split")
+            if split not in splits:
+                raise ValueError(f"Expected train or test at row {line}")
+            splits[split].append(values)
+
+    if not all(splits.values()):
+        raise ValueError("Include at least one pair in both train and test")
+    check_groups(splits["train"], splits["test"])
+    validation_speakers(row["speaker"] for row in splits["train"])
+    return splits
+
+
+def copy_wav(source: Path, target: Path, seen: dict[bytes, Path]) -> None:
+    """Copy the original bytes and catch a recording reused under a new name."""
+
+    info = sf.info(source)
+    if info.format not in {"WAV", "WAVEX", "RF64"} or info.frames < 1:
+        # TODO: Might want to look into transcoding
+        raise ValueError(f"Expected a non-empty WAV: {source}")
+
+    shutil.copyfile(source, target)
+    with target.open("rb") as file:
+        digest = hashlib.file_digest(file, "sha256").digest()
+    if digest in seen:
+        raise ValueError(f"Repeated WAV: {source} and {seen[digest]}")
+    seen[digest] = source
+
+
+def import_pairs(manifest: Path, output: Path) -> None:
+    """Publish a complete dataset only after both splits have been copied."""
+
+    if output.exists():
+        raise FileExistsError(f"Output already exists: {output}")
+    splits = read_manifest(manifest)
+    seen: dict[bytes, Path] = {}
+    output.parent.mkdir(parents=True, exist_ok=True)
+
+    # Keep partial data out of the named output if a later file is missing.
+    with TemporaryDirectory(dir=output.parent) as temp:
+        staging = Path(temp) / "dataset"
+        for name, rows in splits.items():
+            split = DatasetSplit(staging, name)
+            split.create()
+            with split.metadata.open("x", encoding="utf-8", newline="") as file:
+                writer = csv.DictWriter(file, fieldnames=("pair_id", *COLUMNS))
+                writer.writeheader()
+                for index, row in enumerate(rows):
+                    real, spoofed = split.output_pair(index)
+                    copy_wav(manifest.parent / row["real_file"], real, seen)
+                    copy_wav(
+                        manifest.parent / row["spoofed_file"], spoofed, seen
+                    )
+                    writer.writerow(
+                        {
+                            **row,
+                            "pair_id": index,
+                            "real_file": real.name,
+                            "spoofed_file": spoofed.name,
+                        }
+                    )
+        staging.rename(output)
+
+    for name, rows in splits.items():
+        print(f"Imported {len(rows)} {name} pairs")
