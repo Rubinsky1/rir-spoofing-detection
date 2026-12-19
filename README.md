@@ -49,6 +49,14 @@ uv run --no-sync python -m analysis predict recording.wav
 
 `python -m model` prepares data and trains detectors. `python -m analysis` works with recordings and saved weights. For options, add `--help` to either command or a subcommand.
 
+### Checkpoints
+
+Run `uv run --no-sync python -m analysis inspect` to check the selected weights. Add `--checkpoint path/to/model.pth` to inspect another file.
+
+The included CNN stores plain weights, so the tool labels its settings as assumed. New checkpoints also store the architecture, audio settings, decision threshold, training seed and best validation result. The app reads both formats. It rejects incompatible settings before scoring.
+
+For new files, use `load_detector` from `model.inference` or the commands above. If you need the tensors alone, use `read_checkpoint(path).state_dict` from `model.checkpoints`. Training with `--init-weights` starts a fresh optimizer.
+
 ### Dataset and training (optional)
 
 Download and extract the [VOiCES devkit](https://iqtlabs.github.io/voices/downloads/) ([direct download](https://lab41openaudiocorpus.s3.us-east-1.amazonaws.com/VOiCES_devkit.tar.gz), 27.5 GiB compressed, CC BY 4.0). Alternatively, download with `aws s3 cp --no-sign-request s3://lab41openaudiocorpus/VOiCES_devkit.tar.gz .`.
