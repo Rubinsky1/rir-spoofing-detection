@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 import numpy as np
 import soundfile as sf
 
-from model.data.layout import DatasetSplit, PairRow
+from model.data.layout import CLEAN, PHYSICAL, DatasetSplit, PairRow
 from model.data.splits import check_groups, validation_speakers
 
 COLUMNS = ("source", "speaker", "room", "mic", "real_file", "spoofed_file")
@@ -27,15 +27,22 @@ def read_manifest(
     with path.open(newline="", encoding="utf-8-sig") as file:
         reader = csv.DictReader(file)
         fields = reader.fieldnames or []
-        required: tuple[str, ...] = ("split", *COLUMNS)
-        if test_only:
-            required = (
-                "split",
-                "source",
-                "speaker",
-                "read_file",
-                "spoofed_file",
+        clean = "clean_file" in fields or "convolved_file" in fields
+        if clean and (
+            not test_only or "real_file" in fields or "spoofed_file" in fields
+        ):
+            raise ValueError(
+                "Use clean_file and convolved_file only with --test-only and "
+                "no real/spoofed columns"
             )
+        files = (
+            ("clean_file", "convolved_file")
+            if clean
+            else ("real_file", "spoofed_file")
+        )
+        required: tuple[str, ...] = ("split", "source", "speaker", *files)
+        if not test_only:
+            required = ("split", *COLUMNS)
         if missing := set(required).difference(fields):
             raise ValueError(f"Missing manifest columns: {sorted(missing)}")
         if len(set(fields)) != len(fields):
@@ -53,7 +60,11 @@ def read_manifest(
                     raise ValueError(f"--test-only expects test at row {line}")
                 for key in ("room", "mic", *EXTRA):
                     values[key] = (row.get(key) or "").strip()
-                values["comparison"] = "physical-vs-convolved"
+                values["comparison"] = CLEAN if clean else PHYSICAL
+                if clean:
+                    # Use the same on-disk folders as other prepared datasets.
+                    values["real_file"] = values.pop("clean_file")
+                    values["spoofed_file"] = values.pop("convolved_file")
             splits[split].append(values)
 
     if test_only:

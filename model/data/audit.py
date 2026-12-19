@@ -34,12 +34,17 @@ def audit_dataset(root: Path) -> Mapping[str, object]:
 
     train = DatasetSplit(root, "train")
     test = DatasetSplit(root, "test")
-    test_rows = test.read_pairs("pair_id", "speaker", "source")
-    if test_rows[0].get("comparison") and not train.metadata.exists():
+    if not train.metadata.exists():
+        test_rows = test.read_pairs(
+            "pair_id", "speaker", "source", "comparison"
+        )
         # External pairs make no claim about the detector's training data.
         validate_test_split([], test)
         summary = {key: len(ids) for key, ids in groups(test_rows).items()}
         summary["pairs"] = len(test_rows)
+        summary["known_rirs"] = len(
+            {row["rir_id"] for row in test_rows if row.get("rir_id")}
+        )
         summary["missing_room_or_mic"] = sum(
             not row.get("room") or not row.get("mic") for row in test_rows
         )

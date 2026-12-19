@@ -6,6 +6,8 @@ from pathlib import Path
 
 # CSV values start out as strings, including numeric fields such as mic.
 PairRow = dict[str, str]
+PHYSICAL = "physical-vs-convolved"
+CLEAN = "clean-vs-convolved"
 
 
 @dataclass(frozen=True)
@@ -17,7 +19,7 @@ class DatasetSplit:
 
     @property
     def real(self) -> Path:
-        """Directory of physical room recordings."""
+        """Reference WAVs, normally physical room recordings."""
 
         return self.root / self.name / "real"
 
@@ -62,6 +64,10 @@ class DatasetSplit:
 
         if not rows:
             raise ValueError(f"No matched pairs in {self.metadata}")
+
+        comparisons = {row.get("comparison", PHYSICAL) for row in rows}
+        if len(comparisons) != 1 or not comparisons <= {PHYSICAL, CLEAN}:
+            raise ValueError(f"Unknown or mixed comparisons in {self.metadata}")
 
         seen: set[str] = set()
         for line, row in enumerate(rows, start=2):

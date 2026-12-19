@@ -7,7 +7,7 @@ from pathlib import Path
 from torch import nn
 
 from model.config import SPOOF_THRESHOLD
-from model.data.layout import DatasetSplit, PairRow
+from model.data.layout import CLEAN, DatasetSplit, PairRow
 from model.inference import predict_spoof_score
 
 
@@ -24,6 +24,17 @@ class Evaluation:
         """Show the class errors and how often the spoof scores higher."""
 
         pairs = len(self.rows) // 2
+        if self.rows[0]["actual"] == "clean":
+            print(f"Clean vs digitally convolved speech | {pairs} pairs")
+            print(f"Clean below threshold: {self.real_correct}/{pairs}")
+            print(
+                f"Convolved at or above threshold: "
+                f"{self.spoofed_correct}/{pairs}"
+            )
+            print(f"Convolved scored higher: {self.ordered}/{pairs}")
+            print("This comparison has not matched physical room capture.")
+            return
+
         accuracy = (self.real_correct + self.spoofed_correct) / len(self.rows)
         print(f"Pairs: {pairs} | Accuracy: {accuracy:.2%}")
         print(
@@ -69,18 +80,21 @@ def evaluate_pairs(
         # A spoof can score higher even when both pass the threshold.
         result.ordered += spoof_score > real_score
 
+        low, high = (
+            ("clean", "convolved")
+            if pair.get("comparison") == CLEAN
+            else ("real", "spoofed")
+        )
         for path, score, label in (
-            (real, real_score, "real"),
-            (spoofed, spoof_score, "spoofed"),
+            (real, real_score, low),
+            (spoofed, spoof_score, high),
         ):
             result.rows.append(
                 {
                     "pair_id": pair["pair_id"],
                     "file": str(path),
                     "actual": label,
-                    "prediction": "spoofed"
-                    if score >= SPOOF_THRESHOLD
-                    else "real",
+                    "prediction": high if score >= SPOOF_THRESHOLD else low,
                     "spoof_score": score,
                     "mode": mode,
                 }
