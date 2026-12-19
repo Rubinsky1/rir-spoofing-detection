@@ -1,5 +1,6 @@
 """Summarise the recording groups used for a detector experiment."""
 
+from collections.abc import Mapping
 from pathlib import Path
 
 from model.data.dataset import (
@@ -19,16 +20,35 @@ def groups(rows: list[PairRow]) -> dict[str, set[tuple[str, ...]]]:
     return {
         "speakers": {(row["speaker"],) for row in rows},
         "sources": {(row["source"],) for row in rows},
-        "rooms": {(row["room"],) for row in rows},
-        "room_mic_pairs": {(row["room"], row["mic"]) for row in rows},
+        "rooms": {(row["room"],) for row in rows if row.get("room")},
+        "room_mic_pairs": {
+            (row["room"], row["mic"])
+            for row in rows
+            if row.get("room") and row.get("mic")
+        },
     }
 
 
-def audit_dataset(root: Path) -> dict[str, dict[str, int]]:
+def audit_dataset(root: Path) -> Mapping[str, object]:
     """Run the training split checks and count the groups behind the WAVs."""
 
     train = DatasetSplit(root, "train")
     test = DatasetSplit(root, "test")
+    test_rows = test.read_pairs("pair_id", "speaker", "source")
+    if test_rows[0].get("comparison") and not train.metadata.exists():
+        # External pairs make no claim about the detector's training data.
+        validate_test_split([], test)
+        summary = {key: len(ids) for key, ids in groups(test_rows).items()}
+        summary["pairs"] = len(test_rows)
+        summary["missing_room_or_mic"] = sum(
+            not row.get("room") or not row.get("mic") for row in test_rows
+        )
+        return {
+            "test_only": True,
+            "comparison": test_rows[0]["comparison"],
+            "test": summary,
+        }
+
     rows = train.read_pairs(*COLUMNS)
     test_rows = test.read_pairs(*COLUMNS)
 

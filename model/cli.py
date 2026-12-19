@@ -28,6 +28,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     pairs.add_argument("manifest", type=Path)
     pairs.add_argument("--output-dir", type=Path, required=True)
+    pairs.add_argument(
+        "--test-only",
+        action="store_true",
+        help="Evaluate external pairs without creating training data",
+    )
 
     augment = commands.add_parser(
         "augment", help="Mix in matched background noise"
@@ -82,7 +87,7 @@ def run(args: argparse.Namespace) -> None:
     elif args.command == "import-pairs":
         from model.data.manifest import import_pairs
 
-        import_pairs(args.manifest, args.output_dir)
+        import_pairs(args.manifest, args.output_dir, test_only=args.test_only)
     elif args.command == "augment":
         from model.voices.augment import build_broad_dataset
 

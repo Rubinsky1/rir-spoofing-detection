@@ -15,14 +15,27 @@ from model.data.splits import check_groups, validation_speakers
 COLUMNS = ("source", "speaker", "room", "mic", "real_file", "spoofed_file")
 
 
-def read_manifest(path: Path) -> dict[str, list[PairRow]]:
+EXTRA = ("dataset", "sample_id", "rir_id")
+
+
+def read_manifest(
+    path: Path, test_only: bool = False
+) -> dict[str, list[PairRow]]:
     """Read one row per pair and check group membership before copying audio."""
 
     splits: dict[str, list[PairRow]] = {"train": [], "test": []}
     with path.open(newline="", encoding="utf-8-sig") as file:
         reader = csv.DictReader(file)
         fields = reader.fieldnames or []
-        required = ("split", *COLUMNS)
+        required: tuple[str, ...] = ("split", *COLUMNS)
+        if test_only:
+            required = (
+                "split",
+                "source",
+                "speaker",
+                "read_file",
+                "spoofed_file",
+            )
         if missing := set(required).difference(fields):
             raise ValueError(f"Missing manifest columns: {sorted(missing)}")
         if len(set(fields)) != len(fields):
@@ -35,7 +48,19 @@ def read_manifest(path: Path) -> dict[str, list[PairRow]]:
             split = values.pop("split")
             if split not in splits:
                 raise ValueError(f"Expected train or test at row {line}")
+            if test_only:
+                if split != "test":
+                    raise ValueError(f"--test-only expects test at row {line}")
+                for key in ("room", "mic", *EXTRA):
+                    values[key] = (row.get(key) or "").strip()
+                values["comparison"] = "physical-vs-convolved"
             splits[split].append(values)
+
+    if test_only:
+        if not splits["test"]:
+            raise ValueError("Include at least one test pair")
+        check_groups([], splits["test"])
+        return {"test": splits["test"]}
 
     if not all(splits.values()):
         raise ValueError("Include at least one pair in both train and test")
@@ -75,12 +100,15 @@ def copy_audio(source: Path, target: Path, seen: dict[bytes, Path]) -> None:
     seen[key] = source
 
 
-def import_pairs(manifest: Path, output: Path) -> None:
-    """Publish a complete dataset only after both splits have been copied."""
+def import_pairs(manifest: Path, output: Path, test_only: bool = False) -> None:
+    """Publish the dataset only after copying every selected recording."""
 
     if output.exists():
         raise FileExistsError(f"Output already exists: {output}")
-    splits = read_manifest(manifest)
+    splits = read_manifest(manifest, test_only)
+    columns: tuple[str, ...] = ("pair_id", *COLUMNS)
+    if test_only:
+        columns = (*columns, "comparison", *EXTRA)
     seen: dict[bytes, Path] = {}
     output.parent.mkdir(parents=True, exist_ok=True)
 
@@ -91,7 +119,7 @@ def import_pairs(manifest: Path, output: Path) -> None:
             split = DatasetSplit(staging, name)
             split.create()
             with split.metadata.open("x", encoding="utf-8", newline="") as file:
-                writer = csv.DictWriter(file, fieldnames=("pair_id", *COLUMNS))
+                writer = csv.DictWriter(file, fieldnames=columns)
                 writer.writeheader()
                 for index, row in enumerate(rows):
                     real, spoofed = split.output_pair(index)
