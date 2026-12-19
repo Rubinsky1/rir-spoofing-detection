@@ -24,7 +24,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     pairs = commands.add_parser(
-        "import-pairs", help="Copy real and spoofed WAVs listed in a CSV"
+        "import-pairs", help="Import matched WAV or FLAC files from a CSV"
     )
     pairs.add_argument("manifest", type=Path)
     pairs.add_argument("--output-dir", type=Path, required=True)

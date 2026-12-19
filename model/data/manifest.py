@@ -6,6 +6,7 @@ import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import numpy as np
 import soundfile as sf
 
 from model.data.layout import DatasetSplit, PairRow
@@ -43,20 +44,35 @@ def read_manifest(path: Path) -> dict[str, list[PairRow]]:
     return splits
 
 
-def copy_wav(source: Path, target: Path, seen: dict[bytes, Path]) -> None:
-    """Copy the original bytes and catch a recording reused under a new name."""
+def copy_audio(source: Path, target: Path, seen: dict[bytes, Path]) -> None:
+    """Preserve WAV files and decode FLACs into the same paired WAV layout."""
 
     info = sf.info(source)
-    if info.format not in {"WAV", "WAVEX", "RF64"} or info.frames < 1:
-        # TODO: Might want to look into transcoding
-        raise ValueError(f"Expected a non-empty WAV: {source}")
+    if info.format not in {"WAV", "WAVEX", "RF64", "FLAC"} or info.frames < 1:
+        raise ValueError(f"Expected a non-empty WAV or FLAC: {source}")
 
-    shutil.copyfile(source, target)
-    with target.open("rb") as file:
-        digest = hashlib.file_digest(file, "sha256").digest()
-    if digest in seen:
-        raise ValueError(f"Repeated WAV: {source} and {seen[digest]}")
-    seen[digest] = source
+    # TODO: Might want to look into additional transcoding
+    if info.format == "FLAC":
+        # PCM_24 can represent the original 16- or 24-bit samples losslessly.
+        with sf.SoundFile(
+            target, "w", info.samplerate, info.channels, subtype="PCM_24"
+        ) as out:
+            for block in sf.blocks(source, blocksize=65536, dtype="int32"):
+                out.write(block)
+    else:
+        shutil.copyfile(source, target)
+
+    # Container headers can differ even when two recordings are identical.
+    digest = hashlib.sha256(f"{info.samplerate}/{info.channels}".encode())
+    for block in sf.blocks(target, blocksize=65536, dtype="float32"):
+        if not np.isfinite(block).all():
+            raise ValueError(f"Invalid audio samples: {source}")
+        digest.update(block.tobytes())
+
+    key = digest.digest()
+    if key in seen:
+        raise ValueError(f"Repeated audio: {source} and {seen[key]}")
+    seen[key] = source
 
 
 def import_pairs(manifest: Path, output: Path) -> None:
@@ -79,8 +95,8 @@ def import_pairs(manifest: Path, output: Path) -> None:
                 writer.writeheader()
                 for index, row in enumerate(rows):
                     real, spoofed = split.output_pair(index)
-                    copy_wav(manifest.parent / row["real_file"], real, seen)
-                    copy_wav(
+                    copy_audio(manifest.parent / row["real_file"], real, seen)
+                    copy_audio(
                         manifest.parent / row["spoofed_file"], spoofed, seen
                     )
                     writer.writerow(
