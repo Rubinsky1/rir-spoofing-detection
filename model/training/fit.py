@@ -14,7 +14,7 @@ from model.checkpoints import (
     read_checkpoint,
     save_checkpoint,
 )
-from model.config import EPOCHS, EVALUATION_MODES, MODEL_DIR
+from model.config import EPOCHS, EVALUATION_MODES, MODEL_DIR, TRAINING_SEED
 from model.data.dataset import (
     RIRSpoofDataset,
     speaker_split_indices,
@@ -24,14 +24,13 @@ from model.data.layout import DatasetSplit
 from model.training.epochs import Loader, evaluate, train_epoch
 
 BATCH_SIZE = 16
-TRAINING_SEED = 42
 device = torch.accelerator.current_accelerator(
     check_available=True
 ) or torch.device("cpu")
 
 
 def make_loaders(
-    train: DatasetSplit, test: DatasetSplit
+    train: DatasetSplit, test: DatasetSplit, seed: int = TRAINING_SEED
 ) -> tuple[Loader, dict[str, Loader]]:
     """Reuse the same held-out speakers for all validation conditions."""
 
@@ -55,8 +54,13 @@ def make_loaders(
         f" per condition (device: {device})"
     )
 
+    # Larger networks draw more random numbers during initialization.
+    # A separate generator keeps the example order independent of that draw.
     train_loader = DataLoader(
-        Subset(train_set, train_indices), batch_size=BATCH_SIZE, shuffle=True
+        Subset(train_set, train_indices),
+        batch_size=BATCH_SIZE,
+        shuffle=True,
+        generator=torch.Generator().manual_seed(seed),
     )
 
     return train_loader, val_loaders
@@ -68,18 +72,25 @@ def train_model(
     output: Path = MODEL_DIR / "rir_spoof_detector_robust.pth",
     initial_weights: Path | None = None,
     architecture: str | None = None,
+    seed: int = TRAINING_SEED,
+    validation_only: bool = False,
 ) -> nn.Module:
-    """Train a detector and evaluate the best validation checkpoint on test."""
+    """
+    Train a detector, optionally leaving test audio for a later comparison.
+    """
 
     if epochs < 1:
         raise ValueError("epochs must be at least 1")
+
+    if not 0 <= seed < 2**63:
+        raise ValueError("Use a non-negative seed smaller than 2**63")
 
     output = Path(output)
     if output.exists():
         raise FileExistsError(f"Checkpoint already exists: {output}")
     output.parent.mkdir(parents=True, exist_ok=True)
 
-    torch.manual_seed(TRAINING_SEED)
+    torch.manual_seed(seed)
     if initial_weights is None:
         architecture = architecture or DEFAULT_ARCHITECTURE
         model = build_detector(architecture)
@@ -95,7 +106,8 @@ def train_model(
 
     train = DatasetSplit(dataset_dir, "train")
     test = DatasetSplit(dataset_dir, "test")
-    train_loader, val_loaders = make_loaders(train, test)
+    train_loader, val_loaders = make_loaders(train, test, seed)
+    print(f"Architecture: {architecture} | Training seed: {seed}")
 
     criterion = nn.BCEWithLogitsLoss()
     optimizer = optim.Adam(model.parameters(), lr=1e-3, weight_decay=1e-4)
@@ -129,7 +141,7 @@ def train_model(
             training = TrainingInfo(
                 best_epoch=epoch + 1,
                 validation_balanced_accuracy=val_acc,
-                seed=TRAINING_SEED,
+                seed=seed,
                 initialized_from_checkpoint=initial_weights is not None,
             )
             save_checkpoint(output, model, architecture, training)
@@ -139,6 +151,10 @@ def train_model(
     print(
         f"Best validation balanced accuracy: {best_acc:.2%}. Saved to {output}"
     )
+
+    if validation_only:
+        print("Skipped test scoring.")
+        return model
 
     for mode in EVALUATION_MODES:
         test_set = RIRSpoofDataset(test, mode=mode)

@@ -6,7 +6,13 @@ import sys
 from pathlib import Path
 
 from model.architectures import ARCHITECTURES
-from model.config import DATASET_DIR, EPOCHS, VOICES_DIR, environment_path
+from model.config import (
+    DATASET_DIR,
+    EPOCHS,
+    TRAINING_SEED,
+    VOICES_DIR,
+    environment_path,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -78,6 +84,17 @@ def build_parser() -> argparse.ArgumentParser:
     train.add_argument("--dataset-dir", type=Path, default=DATASET_DIR)
     train.add_argument("--epochs", type=int, default=EPOCHS)
     train.add_argument(
+        "--seed",
+        type=int,
+        default=TRAINING_SEED,
+        help="Seed for model initialization and training order (default 42)",
+    )
+    train.add_argument(
+        "--validation-only",
+        action="store_true",
+        help="Save the best validation checkpoint without scoring test audio",
+    )
+    train.add_argument(
         "--output", type=Path, required=True, help="New checkpoint file"
     )
     train.add_argument(
@@ -126,6 +143,8 @@ def run(args: argparse.Namespace) -> None:
             epochs=args.epochs,
             output=args.output,
             initial_weights=args.init_weights,
+            seed=args.seed,
+            validation_only=args.validation_only,
         )
 
 
