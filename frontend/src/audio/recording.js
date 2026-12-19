@@ -38,17 +38,5 @@ export function recordingToWav(recording) {
     throw new Error("The recording exceeds 100 MB.");
   }
 
-  const samples = new Float32Array(recording.length);
-  let offset = 0;
-  for (const chunk of recording.chunks) {
-    samples.set(chunk, offset);
-    offset += chunk.length;
-  }
-
-  return encodeWav({
-    length: samples.length,
-    numberOfChannels: 1,
-    sampleRate: recording.context.sampleRate,
-    getChannelData: () => samples,
-  });
+  return encodeWav(recording.chunks, recording.context.sampleRate);
 }

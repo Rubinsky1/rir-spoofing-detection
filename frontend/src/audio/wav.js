@@ -1,8 +1,13 @@
 export const WAV_HEADER_BYTES = 44;
 
-/** Encode channel data as a mono, signed 16-bit PCM WAV file. */
-export function encodeWav(audio) {
-  const { length, numberOfChannels, sampleRate } = audio;
+/**
+ * The microphone supplies one channel in chunks. Write each sample once, in order.
+ * @param {Float32Array[]} chunks
+ * @param {number} sampleRate
+ * @returns {Blob} Mono 16-bit PCM WAV.
+ */
+export function encodeWav(chunks, sampleRate) {
+  const length = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
   const buffer = new ArrayBuffer(WAV_HEADER_BYTES + length * 2);
   const view = new DataView(buffer);
 
@@ -27,24 +32,15 @@ export function encodeWav(audio) {
   writeString(36, "data");
   view.setUint32(40, length * 2, true);
 
-  const channels = Array.from({ length: numberOfChannels }, (_, i) =>
-    audio.getChannelData(i),
-  );
-  // Average channels before converting floating point PCM to signed integers.
-  for (let i = 0; i < length; i++) {
-    const sample = Math.max(
-      -1,
-      Math.min(
-        1,
-        channels.reduce((sum, channel) => sum + channel[i], 0) /
-          numberOfChannels,
-      ),
-    );
-    view.setInt16(
-      WAV_HEADER_BYTES + i * 2,
-      sample < 0 ? sample * 0x8000 : sample * 0x7fff,
-      true,
-    );
+  // Signed 16-bit PCM spans -32768 to 32767. WAV stores the low byte first.
+  let offset = WAV_HEADER_BYTES;
+  for (const chunk of chunks) {
+    for (let i = 0; i < chunk.length; i++) {
+      const sample = Math.max(-1, Math.min(1, chunk[i]));
+      const scale = sample < 0 ? 32768 : 32767;
+      view.setInt16(offset, sample * scale, true);
+      offset += 2;
+    }
   }
 
   return new Blob([buffer], { type: "audio/wav" });
