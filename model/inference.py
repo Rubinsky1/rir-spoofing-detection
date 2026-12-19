@@ -5,24 +5,18 @@ from pathlib import Path
 
 import torch
 
-from model.architectures import DEFAULT_ARCHITECTURE, build_detector
 from model.audio.preprocessing import AudioPreprocessor
-from model.checkpoints import load_weights
-from model.config import DEFAULT_CHECKPOINT, SPOOF_THRESHOLD, environment_path
+from model.checkpoints import read_checkpoint
+from model.config import SPOOF_THRESHOLD
 from model.errors import InvalidAudioError
 
 
 def load_detector(
-    checkpoint: Path | None = None, architecture: str = DEFAULT_ARCHITECTURE
+    checkpoint: Path | None = None, architecture: str | None = None
 ) -> torch.nn.Module:
     """Load the configured checkpoint on the CPU for inference."""
 
-    if checkpoint is None:
-        checkpoint = environment_path("RIR_CHECKPOINT", DEFAULT_CHECKPOINT)
-
-    model = build_detector(architecture)
-
-    load_weights(model, checkpoint)
+    model = read_checkpoint(checkpoint, architecture).build()
     model.eval()
 
     return model
@@ -30,8 +24,8 @@ def load_detector(
 
 def predict_spoof_score(
     model: torch.nn.Module, audio_path: str | Path, mode: str = "standard"
-):
-    """Return a score between zeor and one. It is not calibrated."""
+) -> float:
+    """Return a score between zero and one. It is not calibrated."""
 
     model.eval()
     model_device = next(model.parameters()).device

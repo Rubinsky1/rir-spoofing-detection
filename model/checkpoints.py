@@ -2,6 +2,7 @@
 
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import Any
 
 import torch
 from torch import nn
@@ -12,7 +13,7 @@ from model.architectures import (
     build_detector,
 )
 from model.audio.preprocessing import feature_settings
-from model.config import SPOOF_THRESHOLD
+from model.config import DEFAULT_CHECKPOINT, SPOOF_THRESHOLD, environment_path
 from model.errors import CheckpointError
 
 FORMAT_VERSION = 1
@@ -95,7 +96,7 @@ def save_checkpoint(
     )
 
 
-def _unpack(data: dict, requested: str | None) -> Checkpoint:
+def _unpack(data: dict[str, Any], requested: str | None) -> Checkpoint:
     """Use the current settings only when they agree with the saved ones."""
 
     if "state_dict" not in data:
@@ -120,8 +121,13 @@ def _unpack(data: dict, requested: str | None) -> Checkpoint:
     return Checkpoint(name, data["state_dict"], training)
 
 
-def read_checkpoint(path: Path, architecture: str | None = None) -> Checkpoint:
+def read_checkpoint(
+    path: Path | None = None, architecture: str | None = None
+) -> Checkpoint:
     """Open CPU or GPU weights on the CPU, even on a laptop without CUDA."""
+
+    if path is None:
+        path = environment_path("RIR_CHECKPOINT", DEFAULT_CHECKPOINT)
 
     try:
         data = torch.load(path, map_location="cpu", weights_only=True)
