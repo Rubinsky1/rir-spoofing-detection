@@ -4,9 +4,9 @@ Audio Processing & Indexing final project. We use a CNN to detect whether room a
 
 ## Run the application
 
-Requirements: [Node.js](https://nodejs.org/) 24 LTS (or compatible 22/26 LTS), npm and [uv](https://docs.astral.sh/uv/getting-started/installation/).
+Install [Node.js](https://nodejs.org/) 24 LTS (or compatible 22/26 LTS), npm and [uv](https://docs.astral.sh/uv/getting-started/installation/).
 
-From the repository root:
+Run these commands from the repository root.
 
 ```bash
 uv sync --locked --extra cpu
@@ -14,69 +14,79 @@ npm ci
 npm run dev:backend
 ```
 
-In another terminal:
+Start the frontend in another terminal.
 
 ```bash
 npm run dev:frontend
 ```
 
-Open <http://localhost:5173>. Upload a WAV or record audio using your microphone. Allow microphone access in your browser when prompted. Completed analyses can be exported as CSV.
+Open <http://localhost:5173>. Upload a WAV or allow microphone access to record. Export completed analyses as CSV.
 
-To record with extra reverberation, place the extracted VOiCES devkit in `VOiCES_devkit` at the repository root, or set `VOICES_DIR` to its location (see Configuration below). This adds the measured RIR from room 1, microphone 1 to an existing microphone recording; it does not replace the original room acoustics. Normal recording and analysis do not require VOiCES.
+The included `rir_spoof_detector.pth` scores the first four seconds at 16 kHz, padding shorter clips. The score is not a calibrated probability or proof of manipulation.
 
-The included `rir_spoof_detector.pth` is the improved checkpoint. Set `RIR_CHECKPOINT` to use another compatible checkpoint. The model analyses the first four seconds, resampling to 16 kHz and padding shorter clips. Its score is not a calibrated probability or proof of manipulation.
+Only the extra reverb option needs the VOiCES devkit. It adds the measured response of room 1, microphone 1 on top of the original acoustics. Extract the devkit to `VOiCES_devkit` in the repository root or set `VOICES_DIR` below.
 
 ### Configuration (optional)
 
-Copy `.env.example` to `.env` in the repository root and edit the values as needed. For example:
+Copy `.env.example` to `.env` in the repository root and edit the values as needed.
 
 ```dotenv
 VOICES_DIR="E:/Datasets/VOiCES_devkit"
 RIR_CHECKPOINT=rir_spoof_detector.pth
 ```
 
-The backend loads `.env` automatically on startup; restart it after changes. For Python commands run separately, add `--env-file .env` to `uv run --no-sync` to load the same file. Without `.env`, VOiCES defaults to `VOiCES_devkit` at the repository root. Environment variables set in your shell take precedence; explicit CLI path arguments override environment defaults. `.env` stays local and is ignored by Git.
+Restart the backend after editing `.env`. For Python commands, use `uv run --no-sync --env-file .env python -m ...` to load it. Command-line options take precedence over shell variables, then `.env`, then project defaults. Relative paths in `.env` start at the repository root.
 
-## Dataset and training (optional)
+## Python tools
 
-Download and extract the [VOiCES devkit](https://iqtlabs.github.io/voices/downloads/) (27.5 GiB compressed, CC BY 4.0). You can [download the archive directly](https://lab41openaudiocorpus.s3.us-east-1.amazonaws.com/VOiCES_devkit.tar.gz) or use `aws s3 cp --no-sign-request s3://lab41openaudiocorpus/VOiCES_devkit.tar.gz .`.
-
-The dataset can be on another drive. Replace `path/to/VOiCES_devkit` with the extracted directory containing `references`, `source-16k` and `distant-16k`.
+After installing the CPU or CUDA environment, score a WAV from the repository root.
 
 ```bash
-uv run --no-sync python -m model.prepare_data --voices-dir "path/to/VOiCES_devkit" --output-dir .temp/voices-small --limit-per-split 20
-uv run --no-sync python -m analysis.evaluate .temp/voices-small
+uv run --no-sync python -m analysis predict recording.wav
 ```
 
-If `VOICES_DIR` is configured in `.env`, you can omit `--voices-dir` when using `uv run --no-sync --env-file .env python -m model.prepare_data` or `model.augment_data`. Keep output paths explicit.
+`python -m model` prepares data and trains detectors. `python -m analysis` works with recordings and saved weights. For options, add `--help` to either command or a subcommand.
 
-Omit `--limit-per-split` for the full dataset. Use new output paths for each run. Use `--mode short` or `--mode leading_silence` to check robustness. These diagnostic scores may include audio used in training the checkpoint.
+### Dataset and training (optional)
 
-To add matched babble, music and television noise (four times as many pairs including the originals):
+Download and extract the [VOiCES devkit](https://iqtlabs.github.io/voices/downloads/) ([direct download](https://lab41openaudiocorpus.s3.us-east-1.amazonaws.com/VOiCES_devkit.tar.gz), 27.5 GiB compressed, CC BY 4.0). Alternatively, download with `aws s3 cp --no-sign-request s3://lab41openaudiocorpus/VOiCES_devkit.tar.gz .`.
+
+Replace `path/to/VOiCES_devkit` with the directory containing `references`, `source-16k` and `distant-16k`. Omit `--voices-dir` if you use the default directory or have loaded `VOICES_DIR`.
+
+Prepare and evaluate 20 pairs per split. The last command adds a second room response to one recording.
 
 ```bash
-uv run --no-sync python -m model.augment_data --voices-dir "path/to/VOiCES_devkit" --input-dir .temp/voices-small --output-dir .temp/voices-broad
+uv run --no-sync python -m model prepare --voices-dir "path/to/VOiCES_devkit" --output-dir .temp/voices-small --limit-per-split 20
+uv run --no-sync python -m analysis evaluate .temp/voices-small
+uv run --no-sync python -m analysis apply-rir .temp/voices-small/test/real/real_00000.wav .temp/extra-room.wav --voices-dir "path/to/VOiCES_devkit"
 ```
 
-For GPU training, first install the CUDA 12.6 environment instead of the CPU extra:
+Omit `--limit-per-split` for the full dataset. Use fresh output paths. The optional `augment` step keeps each original pair and adds three versions with matching babble, music and TV noise.
 
 ```bash
-uv sync --locked --extra cu126
+uv run --no-sync python -m model augment --voices-dir "path/to/VOiCES_devkit" --input-dir .temp/voices-small --output-dir .temp/voices-broad
 ```
 
-Train on prepared data, using a new checkpoint path:
+For CUDA 12.6 training, first run `uv sync --locked --extra cu126`. Training needs at least two training speakers and separate test speakers. It saves the checkpoint with the best validation score.
 
 ```bash
-uv run --no-sync python -m model.train_detector --dataset-dir .temp/voices-broad --output .temp/experiment.pth --epochs 15
+uv run --no-sync python -m model train --dataset-dir .temp/voices-broad --output .temp/experiment.pth --epochs 15
+uv run --no-sync python -m analysis evaluate .temp/voices-broad --checkpoint .temp/experiment.pth --mode short --csv .temp/short.csv
 ```
 
-Training uses speaker-separated validation and evaluates the best checkpoint on the test split. Small subsets need at least two training speakers and distinct test speakers. For a meaningful result use larger, representative splits. VOiCES still covers limited rooms and microphone positions.
+Use `--checkpoint` with `predict` or `evaluate` to try different weights for one run. Evaluation modes are `standard`, `short` (2.3 seconds) and `leading_silence` (one second of silence first). Small runs are useful for checking the pipeline. Their scores may include audio used to train the checkpoint, and VOiCES covers limited rooms and microphone positions.
 
 ### LIACS computing
 
-Prefer an available [student workstation](https://rel.liacs.nl/LLW); use [REL compute servers](https://rel.liacs.nl/compute) if more resources are needed. Check `w`, `nvidia-smi` and free space. Keep the environment and datasets in `/local/$USER` or `/scratch/$USER`, and use the shared uv cache where possible. Select one available GPU with `CUDA_VISIBLE_DEVICES`. Use SLURM on scheduled nodes and save checkpoints/results to durable storage.
+Prefer an available [student workstation](https://rel.liacs.nl/LLW). Use [REL compute servers](https://rel.liacs.nl/compute) if more resources are needed. Check `w`, `nvidia-smi` and free space. Keep the environment and datasets in `/local/$USER` or `/scratch/$USER`, and use the shared uv cache where possible. Select one available GPU with `CUDA_VISIBLE_DEVICES`. Use SLURM on scheduled nodes and save checkpoints/results to durable storage.
 
 ## Development
+
+Each package parses arguments in `cli.py`. The analysis commands live in `analysis/tasks/` and share the detector with `model/`.
+
+- `model/audio/` prepares waveforms and log-mel features. `model/training/` runs the training loop.
+- `model/architectures/` contains the default `cnn`. Register a new constructor in `__init__.py` to select it with `--architecture` for training, prediction and evaluation. Each network returns one logit per clip.
+- `model/voices/` reads the devkit. Other datasets can use the same paired WAV directories and CSV files defined in `model/data/layout.py`.
 
 ```bash
 npm run build
@@ -85,4 +95,4 @@ uv run --no-sync ruff check analysis model
 uv run --no-sync mypy
 ```
 
-Use `npm run format` and `uv run --no-sync ruff format analysis model` for formatting. Keep datasets and experimental checkpoints outside Git, and commit updated lockfiles when dependencies change. npm workspaces share one root `package-lock.json`; add frontend packages with `npm install <package> --workspace frontend`.
+Use `npm run format` and `uv run --no-sync ruff format analysis model` for formatting. Keep datasets and experimental checkpoints outside Git, and commit updated lockfiles when dependencies change. npm workspaces share one root `package-lock.json`. Add frontend packages with `npm install <package> --workspace frontend`.
