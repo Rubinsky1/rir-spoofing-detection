@@ -17,7 +17,7 @@ NUM_SAMPLES = SAMPLE_RATE * DURATION
 class AudioPreprocessor:
     """Convert audio to normalized log-mel features for the CNN."""
 
-    def __init__(self, mode: str = "standard"):
+    def __init__(self, mode: str = "standard") -> None:
         """Set up the transforms and choose an input perturbation mode."""
 
         if mode not in (*EVALUATION_MODES, "augment"):
@@ -64,7 +64,7 @@ class AudioPreprocessor:
 
     @staticmethod
     def _read_mono(path: str | Path) -> torch.Tensor:
-        "Return one audio channel at the sample rate used in training."
+        """Return one audio channel at the sample rate used in training."""
 
         try:
             audio, sr = sf.read(path, dtype="float32")
@@ -105,7 +105,7 @@ class AudioPreprocessor:
 
         # Four equally likely cases: crop, shorten, add silence, or do both.
         variant = int(torch.randint(0, 4, ()).item())
-        last_start = max(1, waveform.shape[1] - NUM_SAMPLES)
+        last_start = max(0, waveform.shape[1] - NUM_SAMPLES)
         start = int(torch.randint(0, last_start + 1, ()).item())
         waveform = waveform[:, start : start + NUM_SAMPLES]
 
