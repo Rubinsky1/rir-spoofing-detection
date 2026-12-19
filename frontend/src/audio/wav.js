@@ -1,4 +1,4 @@
-import { WAV_HEADER_BYTES } from "../../audioConfig";
+export const WAV_HEADER_BYTES = 44;
 
 /** Encode channel data as a mono, signed 16-bit PCM WAV file. */
 export function encodeWav(audio) {

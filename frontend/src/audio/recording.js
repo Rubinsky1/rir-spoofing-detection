@@ -1,7 +1,7 @@
-import { MAX_UPLOAD_BYTES, WAV_HEADER_BYTES } from "../../audioConfig";
-import { encodeWav } from "./wav.js";
+import { MAX_UPLOAD_BYTES } from "../audioConfig.js";
+import { encodeWav, WAV_HEADER_BYTES } from "./wav.js";
 
-/** Release the microphone adn the audio graph for a recording. */
+/** Release the microphone and the audio graph for a recording. */
 export async function releaseRecording(recording) {
   recording.processor?.disconnect();
   recording.source?.disconnect();

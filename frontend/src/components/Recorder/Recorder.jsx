@@ -4,7 +4,7 @@ import {
   connectRecording,
   recordingToWav,
   releaseRecording,
-} from "./recording.js";
+} from "../../audio/recording.js";
 import styles from "./Recorder.module.css";
 
 /** Manage microphone permissions, capture and delivery of a WAV file. */

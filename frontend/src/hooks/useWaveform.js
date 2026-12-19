@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { waveformPeaks } from "../audio/waveform";
-import { MAX_UPLOAD_BYTES } from "../audioConfig";
+import { MAX_UPLOAD_BYTES } from "../../../shared/audioApi.mjs";
 
 /** Decode a file for display and ignore results from previous files. */
 export function useWaveform(file) {
