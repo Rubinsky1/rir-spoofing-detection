@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Waveform from "../Waveform/Waveform.jsx";
 import { useWaveform } from "../../hooks/useWaveform.js";
 import styles from "./Player.module.css";
@@ -11,19 +11,29 @@ const STATUS_LABEL = {
 
 /** Play a recording and display its waveform and analysis status. */
 export default function Player({ file, status, error, onRemove }) {
-  const [url, setUrl] = useState(null);
+  const audioRef = useRef(null);
   const [time, setTime] = useState(0);
-  const [audio, setAudio] = useState(null);
   const { peaks, duration, error: waveError } = useWaveform(file);
 
   // Object URLs must be released when the file changes or the player closes.
   useEffect(() => {
-    const objectUrl = URL.createObjectURL(file);
-    setUrl(objectUrl);
+    const audio = audioRef.current;
+    const url = URL.createObjectURL(file);
+    audio.src = url;
     setTime(0);
 
-    return () => URL.revokeObjectURL(objectUrl);
+    return () => {
+      audio.pause();
+      URL.revokeObjectURL(objectUrl);
+    };
   }, [file]);
+
+  /** Convrt the clicked fraction of the waveform to seconds. */
+  function seek(progress) {
+    if (audioRef.current && duration) {
+      audioRef.current.currentTime = progress * duration;
+    }
+  }
 
   return (
     <div className={styles.player}>
@@ -41,17 +51,14 @@ export default function Player({ file, status, error, onRemove }) {
       <Waveform
         peaks={peaks}
         progress={duration ? time / duration : 0}
-        onSeek={(progress) =>
-          audio && duration && (audio.currentTime = progress * duration)
-        }
+        onSeek={seek}
       />
       {(error || waveError) && (
         <p className={styles.error}>{error || waveError}</p>
       )}
       <audio
-        ref={setAudio}
+        ref={audioRef}
         className={styles.audio}
-        src={url ?? undefined}
         controls
         onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
       />
