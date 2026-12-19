@@ -1,6 +1,7 @@
 """Command-line options for preparing recordings and training a detector."""
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -42,6 +43,12 @@ def build_parser() -> argparse.ArgumentParser:
             help="Extracted devkit directory (defaults to VOICES_DIR)",
         )
         command.add_argument("--seed", type=int, default=42)
+
+    audit = commands.add_parser(
+        "audit",
+        help="Check a prepared dataset and report group overlap as JSON",
+    )
+    audit.add_argument("dataset", type=Path)
 
     train = commands.add_parser(
         "train", help="Train and save the best validation checkpoint"
@@ -85,6 +92,10 @@ def run(args: argparse.Namespace) -> None:
             args.output_dir,
             args.seed,
         )
+    elif args.command == "audit":
+        from model.data.audit import audit_dataset
+
+        print(json.dumps(audit_dataset(args.dataset), indent=2))
     elif args.command == "train":
         from model.training.fit import train_model
 
