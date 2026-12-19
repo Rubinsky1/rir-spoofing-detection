@@ -86,6 +86,8 @@ uv run --no-sync python -m model train --dataset-dir .temp/voices-broad --output
 uv run --no-sync python -m analysis evaluate .temp/voices-broad --checkpoint .temp/experiment.pth --mode short --csv .temp/short.csv
 ```
 
+To compare `cnn` and `temporal-cnn`, start with [the validation-only workflow](docs/comparison.md). It keeps test predictions out of model selection.
+
 Use `--checkpoint` with `predict` or `evaluate` to try different weights for one run. Evaluation modes are `standard`, `short` (2.3 seconds) and `leading_silence` (one second of silence first). Small runs are useful for checking the pipeline. Their scores may include audio used to train the checkpoint, and VOiCES covers limited rooms and microphone positions.
 
 ### LIACS computing
@@ -107,7 +109,7 @@ Each browser tab sends one prediction at a time across its sessions. Removing a 
 Each package parses arguments in `cli.py`. The analysis commands live in `analysis/tasks/` and share the detector with `model/`.
 
 - `model/audio/` prepares waveforms and log-mel features. `model/training/` runs the training loop.
-- `model/architectures/` contains the default `cnn`. Register a new constructor in `__init__.py` to select it with `--architecture` for training, prediction and evaluation. Each network returns one logit per clip.
+- `model/architectures/` contains the default `cnn` and the experimental `temporal-cnn`. Register a new constructor in `__init__.py` to select it with `--architecture` for training, prediction and evaluation. Each network returns one logit per clip.
 - `model/voices/` reads the devkit. Other datasets can use the same paired WAV directories and CSV files defined in `model/data/layout.py`.
 
 ### Checks
