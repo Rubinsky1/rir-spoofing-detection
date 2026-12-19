@@ -7,7 +7,7 @@ from torch.utils.data import Dataset
 
 from model.audio.preprocessing import AudioPreprocessor
 from model.data.layout import DatasetSplit, PairRow
-from model.data.splits import validation_speakers
+from model.data.splits import check_groups, validation_speakers
 
 # A single training example contains a spectrogram and its class label.
 Example = tuple[torch.Tensor, torch.Tensor]
@@ -101,9 +101,7 @@ def validate_test_split(train_rows: list[PairRow], test: DatasetSplit) -> None:
     """Reject test examples that reuse training speakers or background noise."""
 
     rows = test.read_pairs("speaker")
-    train_speakers = {row["speaker"] for row in train_rows}
-    if train_speakers & {row["speaker"] for row in rows}:
-        raise ValueError("Training and test speakers overlap")
+    check_groups(train_rows, rows)
     if any(
         row.get("noise_partition") not in (None, "", "test") for row in rows
     ):

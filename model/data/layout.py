@@ -10,7 +10,7 @@ PairRow = dict[str, str]
 
 @dataclass(frozen=True)
 class DatasetSplit:
-    """Locate one split of a prepared dataset without operning any files."""
+    """Locate one split of a prepared dataset without opening any files."""
 
     root: Path
     name: str
@@ -51,7 +51,7 @@ class DatasetSplit:
         """Read matched filenames and any fields needed by the caller."""
 
         required = {"real_file", "spoofed_file", *extra_columns}
-        with self.metadata.open(newline="", encoding="utf-8") as file:
+        with self.metadata.open(newline="", encoding="utf-8-sig") as file:
             reader = csv.DictReader(file)
             missing = required.difference(reader.fieldnames or [])
             if missing:
@@ -63,10 +63,27 @@ class DatasetSplit:
         if not rows:
             raise ValueError(f"No matched pairs in {self.metadata}")
 
+        seen: set[str] = set()
         for line, row in enumerate(rows, start=2):
-            if any(not row[key] for key in required):
+            if any(not (row[key] or "").strip() for key in required):
                 raise ValueError(
                     f"Incomplete pair in {self.metadata} at line {line}"
                 )
+
+            # Prepared metadata stores filenames within a class directory.
+            for field in ("real_file", "spoofed_file"):
+                name = row[field]
+                if not name.endswith(".wav") or any(c in name for c in "/\\:"):
+                    raise ValueError(
+                        f"Invalid WAV name in {field} at line {line}"
+                    )
+
+            if "pair_id" in row:
+                key = (row["pair_id"] or "").strip()
+                if not key or key in seen:
+                    raise ValueError(
+                        f"Missing or duplicate pair_id at line {line}"
+                    )
+                seen.add(key)
 
         return rows
