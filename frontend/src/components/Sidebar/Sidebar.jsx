@@ -9,6 +9,10 @@ export default function Sidebar({ items }) {
   return (
     <aside className={styles.sidebar}>
       <h2 className={styles.title}>Results</h2>
+      <p className={styles.note}>
+        The detector scores only the first four seconds of each file, even if
+        you start playback later.
+      </p>
       <button
         type="button"
         className={styles.export}

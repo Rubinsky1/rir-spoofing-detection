@@ -3,5 +3,6 @@
 .export { background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; cursor: pointer; margin-bottom: 12px; }
 .export:hover:not(:disabled) { border-color: var(--primary); }
 .export:disabled { opacity: .6; cursor: not-allowed; }
+.note { margin: 0 0 12px; color: var(--muted); font-size: .9rem; line-height: 1.4; }
 .empty { color: var(--muted); font-size: .9rem; }
 .list { display: flex; flex-direction: column; gap: 10px; }
