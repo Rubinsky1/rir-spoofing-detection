@@ -34,6 +34,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="Evaluate external pairs without creating training data",
     )
 
+    sample = commands.add_parser(
+        "sample-libririr",
+        help="Download a small LibriRIR-100 validation sample",
+    )
+    sample.add_argument("--output-dir", type=Path, required=True)
+    sample.add_argument(
+        "--limit", type=int, default=10, help="Pairs to fetch (1-25)"
+    )
+    sample.add_argument(
+        "--offset", type=int, default=0, help="First row, starting at zero"
+    )
+
     augment = commands.add_parser(
         "augment", help="Mix in matched background noise"
     )
@@ -88,6 +100,10 @@ def run(args: argparse.Namespace) -> None:
         from model.data.manifest import import_pairs
 
         import_pairs(args.manifest, args.output_dir, test_only=args.test_only)
+    elif args.command == "sample-libririr":
+        from model.data.libririr import sample_libririr
+
+        sample_libririr(args.output_dir, args.limit, args.offset)
     elif args.command == "augment":
         from model.voices.augment import build_broad_dataset
 
