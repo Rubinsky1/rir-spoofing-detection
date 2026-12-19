@@ -7,10 +7,11 @@ import {
   newItem,
   updateItems,
 } from "../sessions/state.js";
-import { queueAnalysis } from "./analysisQueue.js";
+import { createAnalysisQueue } from "../sessions/analysisQueue.js";
 
 /** Connect the workspace to React and send analysis results back to their file. */
 export function useSessions() {
+  const [queue] = useState(createAnalysisQueue);
   const [state, setState] = useState(initialWorkspace);
   const { sessions, activeId } = state;
   const activeSession = sessions.find((session) => session.id === activeId);
@@ -26,8 +27,22 @@ export function useSessions() {
     changeItems(sessionId, (items) => [...items, ...added]);
   }
 
+  /** Discard pending uploads when closing the entire session. */
+  function removeSession(id) {
+    queue.removeSession(id);
+    setState((current) => closeSession(current, id));
+  }
+
+  /** Remove a file from both the waiting list and the visible workspace. */
+  function removeItem(sessionId, itemId) {
+    queue.removeItem(itemId);
+    changeItems(sessionId, (items) =>
+      items.filter((item) => item.id !== itemId),
+    );
+  }
+
   /** Update only the file associated with this request. */
-  async function analyseItem(sessionId, item) {
+  function analyseItem(sessionId, item) {
     function update(patch) {
       changeItems(sessionId, (items) =>
         items.map((row) => (row.id === item.id ? { ...row, ...patch } : row)),
@@ -35,12 +50,14 @@ export function useSessions() {
     }
 
     update({ status: "analysing", result: null, error: null });
-    try {
-      const result = await queueAnalysis(() => analyseFile(item.file));
-      update({ status: "done", result });
-    } catch (error) {
-      update({ status: "error", error: error.message });
-    }
+    return queue.enqueue(sessionId, item.id, async () => {
+      try {
+        const result = await analyseFile(item.file);
+        update({ status: "done", result });
+      } catch (error) {
+        update({ status: "error", error: error.message });
+      }
+    });
   }
 
   /** Mark the full selection as busy while the requests run one at a time. */
@@ -54,12 +71,9 @@ export function useSessions() {
     activeSession,
     setActiveId: (id) => setState((current) => ({ ...current, activeId: id })),
     addSession: () => setState(addSession),
-    removeSession: (id) => setState((current) => closeSession(current, id)),
+    removeSession,
     addFiles,
-    removeItem: (sessionId, itemId) =>
-      changeItems(sessionId, (items) =>
-        items.filter((item) => item.id !== itemId),
-      ),
+    removeItem,
     analyseAll,
   };
 }
