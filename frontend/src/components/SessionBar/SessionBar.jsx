@@ -1,4 +1,4 @@
-import { sessionStatus } from "../../hooks/useSessions.js";
+import { sessionStatus } from "../../sessions/state.js";
 import styles from "./SessionBar.module.css";
 
 const STATUS_LABEL = {
