@@ -12,6 +12,24 @@ from model.errors import InvalidAudioError
 
 DURATION = 4  # seconds
 NUM_SAMPLES = SAMPLE_RATE * DURATION
+N_FFT = 1024
+HOP_LENGTH = 256
+N_MELS = 64
+NORMALIZATION_EPS = 1e-6
+
+
+def feature_settings() -> dict[str, int | float | str]:
+    """Describe the exact input expected by a trained detector."""
+
+    return {
+        "transform": "mono-log-mel-per-clip-v1",
+        "sample_rate": SAMPLE_RATE,
+        "duration_seconds": DURATION,
+        "n_fft": N_FFT,
+        "hop_length": HOP_LENGTH,
+        "n_mels": N_MELS,
+        "normalization_eps": NORMALIZATION_EPS,
+    }
 
 
 class AudioPreprocessor:
@@ -26,7 +44,10 @@ class AudioPreprocessor:
 
         # These feature settings must match the trained checkpoint.
         self.mel_spectrogram = torchaudio.transforms.MelSpectrogram(
-            sample_rate=SAMPLE_RATE, n_fft=1024, hop_length=256, n_mels=64
+            sample_rate=SAMPLE_RATE,
+            n_fft=N_FFT,
+            hop_length=HOP_LENGTH,
+            n_mels=N_MELS,
         )
         self.amplitude_to_db = torchaudio.transforms.AmplitudeToDB()
 
@@ -59,7 +80,9 @@ class AudioPreprocessor:
         # A column shows the energy in 64 frequency bands at a single time.
         spec = self.mel_spectrogram(waveform)
         log_spec = self.amplitude_to_db(spec)
-        log_spec = (log_spec - log_spec.mean()) / (log_spec.std() + 1e-6)
+        log_spec = (log_spec - log_spec.mean()) / (
+            log_spec.std() + NORMALIZATION_EPS
+        )
         return log_spec
 
     @staticmethod

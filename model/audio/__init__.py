@@ -1,1 +1,1 @@
-"""Waveform operations and the features used by the dectector."""
+"""Waveform operations and the features used by the detector."""
