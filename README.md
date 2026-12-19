@@ -59,6 +59,8 @@ For new files, use `load_detector` from `model.inference` or the commands above.
 
 ### Dataset and training (optional)
 
+Already have paired recordings? [Import them from CSV](docs/datasets.md) and check the speaker and room splits with `python -m model audit DATASET`.
+
 Download and extract the [VOiCES devkit](https://iqtlabs.github.io/voices/downloads/) ([direct download](https://lab41openaudiocorpus.s3.us-east-1.amazonaws.com/VOiCES_devkit.tar.gz), 27.5 GiB compressed, CC BY 4.0). Alternatively, download with `aws s3 cp --no-sign-request s3://lab41openaudiocorpus/VOiCES_devkit.tar.gz .`.
 
 Replace `path/to/VOiCES_devkit` with the directory containing `references`, `source-16k` and `distant-16k`. Omit `--voices-dir` if you use the default directory or have loaded `VOICES_DIR`.
