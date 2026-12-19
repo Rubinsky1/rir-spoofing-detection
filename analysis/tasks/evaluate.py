@@ -1,84 +1,108 @@
 """Evaluate an existing checkpoint on labeled audio without training."""
 
 import csv
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from torch import nn
 
-from model.data.layout import DatasetSplit
+from model.config import SPOOF_THRESHOLD
+from model.data.layout import DatasetSplit, PairRow
 from model.inference import predict_spoof_score
 
 
-def evaluate_pairs(model, source, pairs, mode):
-    """Evaluate both recordings of each pair and retain their raw scores."""
+@dataclass
+class Evaluation:
+    """Keep the per-file scores alongside the counts used in the summary."""
 
-    counts = [[0, 0], [0, 0]]  # actual class, predicted class
-    ordered = 0
-    rows = []
+    real_correct: int = 0
+    spoofed_correct: int = 0
+    ordered: int = 0
+    rows: list[dict[str, str | float]] = field(default_factory=list)
 
+    def print_summary(self) -> None:
+        """Show the class errors and how often the spoof scores higher."""
+
+        pairs = len(self.rows) // 2
+        accuracy = (self.real_correct + self.spoofed_correct) / len(self.rows)
+        print(f"Pairs: {pairs} | Accuracy: {accuracy:.2%}")
+        print(
+            f"Real:    {self.real_correct} correct, "
+            f"{pairs - self.real_correct} predicted spoofed"
+        )
+        print(
+            f"Spoofed: {self.spoofed_correct} correct, "
+            f"{pairs - self.spoofed_correct} predicted real"
+        )
+        print(f"Spoof score higher than matched real: {self.ordered}/{pairs}")
+        print(
+            "Diagnostic only: overlap with checkpoint training/validation "
+            "may be unknown."
+        )
+
+    def save_csv(self, path: Path) -> None:
+        """Create a fresh CSV, preserving the original column order."""
+
+        with path.open("x", newline="", encoding="utf-8") as file:
+            writer = csv.DictWriter(file, fieldnames=list(self.rows[0]))
+            writer.writeheader()
+            writer.writerows(self.rows)
+
+
+def evaluate_pairs(
+    model: nn.Module, source: DatasetSplit, pairs: list[PairRow], mode: str
+) -> Evaluation:
+    """Score both recordings of each pair in the order given by the CSV."""
+
+    if not pairs:
+        raise ValueError("No matched pairs found")
+
+    result = Evaluation()
     for pair in pairs:
-        scores = []
-        for label, directory, column in (
-            (0, source.real, "real_file"),
-            (1, source.spoofed, "spoofed_file"),
+        real = source.real / pair["real_file"]
+        spoofed = source.spoofed / pair["spoofed_file"]
+        real_score = predict_spoof_score(model, real, mode)
+        spoof_score = predict_spoof_score(model, spoofed, mode)
+
+        result.real_correct += real_score < SPOOF_THRESHOLD
+        result.spoofed_correct += spoof_score >= SPOOF_THRESHOLD
+        # A spoof can score higher even when both pass the threshold.
+        result.ordered += spoof_score > real_score
+
+        for path, score, label in (
+            (real, real_score, "real"),
+            (spoofed, spoof_score, "spoofed"),
         ):
-            path = directory / pair[column]
-
-            score = predict_spoof_score(model, path, mode=mode)
-            predicted = int(score >= 0.5)
-
-            counts[label][predicted] += 1
-            scores.append(score)
-            rows.append(
+            result.rows.append(
                 {
                     "pair_id": pair["pair_id"],
                     "file": str(path),
-                    "actual": directory.name,
-                    "prediction": "spoofed" if predicted else "real",
+                    "actual": label,
+                    "prediction": "spoofed"
+                    if score >= SPOOF_THRESHOLD
+                    else "real",
                     "spoof_score": score,
                     "mode": mode,
                 }
             )
 
-        ordered += scores[1] > scores[0]
-
-    return counts, ordered, rows
-
-
-def print_summary(counts, ordered, pair_count):
-    """Report class accuracy and relative ordering of matched scores."""
-
-    tn, fp = counts[0]
-    fn, tp = counts[1]
-
-    print(f"Pairs: {pair_count} | Accuracy: {(tn + tp) / (2 * pair_count):.2%}")
-    print(f"Real:    {tn} correct, {fp} predicted spoofed")
-    print(f"Spoofed: {tp} correct, {fn} predicted real")
-
-    print(f"Spoof score higher than matched real: {ordered}/{pair_count}")
-    print(
-        "Diagnostic only: overlap with checkpoint training/validation "
-        "may be unknown."
-    )
+    return result
 
 
 def evaluate_dataset(
     model: nn.Module,
     dataset: Path,
-    split: str,
-    mode: str,
-    limit: int | None,
-    csv_path: Path | None,
+    split: str = "test",
+    mode: str = "standard",
+    limit: int | None = None,
+    csv_path: Path | None = None,
 ) -> None:
     """Score the selected pairs and optionally export each file's result."""
 
     source = DatasetSplit(dataset, split)
     pairs = source.read_pairs("pair_id")[:limit]
-    counts, ordered, rows = evaluate_pairs(model, source, pairs, mode)
-    print_summary(counts, ordered, len(pairs))
 
+    result = evaluate_pairs(model, source, pairs, mode)
+    result.print_summary()
     if csv_path is not None:
-        with csv_path.open("x", newline="", encoding="utf-8") as file:
-            writer = csv.DictWriter(file, fieldnames=list(rows[0]))
-            writer.writeheader()
-            writer.writerows(rows)
+        result.save_csv(csv_path)

@@ -8,7 +8,7 @@ import torch
 from model.architectures import DEFAULT_ARCHITECTURE, build_detector
 from model.audio.preprocessing import AudioPreprocessor
 from model.checkpoints import load_weights
-from model.config import DEFAULT_CHECKPOINT, environment_path
+from model.config import DEFAULT_CHECKPOINT, SPOOF_THRESHOLD, environment_path
 from model.errors import InvalidAudioError
 
 
@@ -42,6 +42,7 @@ def predict_spoof_score(
         if not torch.isfinite(spec).all() or spec.std().item() == 0:
             raise InvalidAudioError("Audio has no usable spectral variation")
 
+        # Add a batch dimension for the single example.
         logit = model(spec.unsqueeze(0).to(model_device))
         score = torch.sigmoid(logit).item()
 
@@ -55,7 +56,7 @@ def predict_audio(model: torch.nn.Module, audio_path: str | Path) -> None:
     """Print the prediction for manual terminal-based checks."""
 
     prob = predict_spoof_score(model, audio_path)
-    if prob >= 0.5:
+    if prob >= SPOOF_THRESHOLD:
         print(f"Result: POSITIVE (spoofed) | Confidence: {prob * 100:.2f}%")
     else:
         print(f"Result: NEGATIVE (real) | Confidence: {(1 - prob) * 100:.2f}%")

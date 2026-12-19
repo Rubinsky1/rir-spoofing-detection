@@ -11,6 +11,7 @@ DEFAULT_CHECKPOINT = ROOT_DIR / "rir_spoof_detector.pth"
 
 SAMPLE_RATE = 16_000
 EPOCHS = 15
+SPOOF_THRESHOLD = 0.5
 EVALUATION_MODES = ("standard", "short", "leading_silence")
 
 

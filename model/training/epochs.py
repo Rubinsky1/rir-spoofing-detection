@@ -5,6 +5,7 @@ from torch import nn
 from torch.optim import Optimizer
 from torch.utils.data import DataLoader
 
+from model.config import SPOOF_THRESHOLD
 from model.data.dataset import Example
 
 Loader = DataLoader[Example]
@@ -22,7 +23,7 @@ def evaluate(model: nn.Module, loader: Loader) -> tuple[float, float]:
     with torch.no_grad():
         for specs, labels in loader:
             specs, labels = specs.to(model_device), labels.to(model_device)
-            preds = (torch.sigmoid(model(specs)) >= 0.5).float()
+            preds = (torch.sigmoid(model(specs)) >= SPOOF_THRESHOLD).float()
             for label in (0, 1):
                 mask = labels == label
                 correct[label] += int(((preds == labels) & mask).sum().item())
