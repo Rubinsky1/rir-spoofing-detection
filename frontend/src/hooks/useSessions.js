@@ -1,6 +1,6 @@
-import { ANALYSE_PATH } from "../../../shared/audioApi.mjs";
 import { useCallback, useState } from "react";
-import { queueAnalysis } from "./analysisQueue";
+import { analyseFile } from "../api/audio";
+import { queueAnalysis } from "./analysisQueue.js";
 
 let counter = 0;
 
@@ -103,19 +103,8 @@ export function useSessions() {
         error: null,
       });
       try {
-        const result = await queueAnalysis(async () => {
-          const response = await fetch(ANALYSE_PATH, {
-            method: "POST",
-            headers: { "X-Filename": encodeURIComponent(item.file.name) },
-            body: item.file,
-          });
-          const data = await response.json();
-          if (!response.ok) throw new Error(data.error || "Analysis failed");
-
-          return data;
-        });
-
-        updateItem(sessionId, item.id, { status: "done", result: result });
+        const result = await queueAnalysis(() => analyseFile(item.file));
+        updateItem(sessionId, item.id, { status: "done", result });
       } catch (err) {
         updateItem(sessionId, item.id, { status: "error", error: err.message });
       }

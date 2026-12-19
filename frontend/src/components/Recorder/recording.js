@@ -1,4 +1,3 @@
-import { RIR_PATH } from "../../../../shared/audioApi.mjs";
 import { MAX_UPLOAD_BYTES, WAV_HEADER_BYTES } from "../../audioConfig";
 import { encodeWav } from "./wav.js";
 
@@ -52,24 +51,4 @@ export function recordingToWav(recording) {
     sampleRate: recording.context.sampleRate,
     getChannelData: () => samples,
   });
-}
-
-/** Request an additional RIR from the backend and return its WAV response. */
-export async function applyExtraRir(wav) {
-  const response = await fetch(RIR_PATH, {
-    method: "POST",
-    body: wav,
-  });
-
-  if (!response.ok) {
-    const result = await response.json();
-    throw new Error(result.error || "RIR manipulation failed.");
-  }
-
-  const result = await response.blob();
-  if (result.size > MAX_UPLOAD_BYTES) {
-    throw new Error("The manipulated recording exceeds 100 MB.");
-  }
-
-  return result;
 }

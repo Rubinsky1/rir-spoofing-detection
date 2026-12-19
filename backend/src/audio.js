@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { isPrediction } from "../../shared/audioApi.mjs";
 import { runAnalysis } from "./python.js";
 
 /**
@@ -37,7 +38,8 @@ export async function analyse(buffer, filename) {
 
     const stdout = await runAnalysis("predict", file);
     const result = JSON.parse(stdout);
-    if (result.error) throw new Error(result.error);
+    if (!isPrediction(result))
+      throw new Error("Invalid prediction from Python.");
 
     return { ...result, filename };
   });
