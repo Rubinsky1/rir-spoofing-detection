@@ -22,9 +22,21 @@ def build_temporal_cnn() -> "nn.Module":
     return TemporalCNN()
 
 
+def build_mlp() -> "nn.Module":
+    """Create the fully connected baseline."""
+
+    from model.architectures.pooled import PooledMLP
+
+    return PooledMLP()
+
+
 # Both command-line tools use these names. Each call creates fresh weights.
 DEFAULT_ARCHITECTURE = "cnn"
-ARCHITECTURES = {"cnn": build_cnn, "temporal-cnn": build_temporal_cnn}
+ARCHITECTURES = {
+    "cnn": build_cnn,
+    "temporal-cnn": build_temporal_cnn,
+    "mlp": build_mlp,
+}
 
 
 def build_detector(name: str = DEFAULT_ARCHITECTURE) -> "nn.Module":
