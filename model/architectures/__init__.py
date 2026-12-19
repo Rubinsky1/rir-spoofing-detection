@@ -30,12 +30,21 @@ def build_mlp() -> "nn.Module":
     return PooledMLP()
 
 
+def build_ac_gan() -> "nn.Module":
+    """Only the discriminator is needed to score a recording."""
+
+    from model.architectures.adversarial import AuxiliaryDiscriminator
+
+    return AuxiliaryDiscriminator()
+
+
 # Both command-line tools use these names. Each call creates fresh weights.
 DEFAULT_ARCHITECTURE = "cnn"
 ARCHITECTURES = {
     "cnn": build_cnn,
     "temporal-cnn": build_temporal_cnn,
     "mlp": build_mlp,
+    "ac-gan": build_ac_gan,
 }
 
 

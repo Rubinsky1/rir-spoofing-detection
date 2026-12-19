@@ -8,6 +8,8 @@ import torch.optim as optim
 from torch.utils.data import DataLoader, Subset
 
 from model.architectures import DEFAULT_ARCHITECTURE, build_detector
+from model.architectures.adversarial import AuxiliaryDiscriminator
+from model.architectures.pooled import PooledMLP
 from model.checkpoints import (
     TrainingInfo,
     load_weights,
@@ -21,6 +23,7 @@ from model.data.dataset import (
     validate_test_split,
 )
 from model.data.layout import DatasetSplit
+from model.training.adversarial import AdversarialTrainer
 from model.training.epochs import Loader, evaluate, train_epoch
 
 BATCH_SIZE = 16
@@ -112,10 +115,19 @@ def train_model(
     criterion = nn.BCEWithLogitsLoss()
     optimizer = optim.Adam(model.parameters(), lr=1e-3, weight_decay=1e-4)
 
+    adversary = None
+    if isinstance(model, AuxiliaryDiscriminator):
+        adversary = AdversarialTrainer(model, seed)
+    if isinstance(model, PooledMLP):
+        # Both MLP runs should see the same crops after model initialization.
+        torch.manual_seed(seed)
+
     best_acc = -1.0
 
     for epoch in range(epochs):
-        train_loss = train_epoch(model, train_loader, criterion, optimizer)
+        train_loss = train_epoch(
+            model, train_loader, criterion, optimizer, adversary
+        )
 
         results = {
             mode: evaluate(model, loader)
