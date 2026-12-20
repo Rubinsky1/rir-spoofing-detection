@@ -7,6 +7,7 @@ import soundfile as sf
 
 from model.audio.rir import Waveform
 from model.config import SAMPLE_RATE
+from model.storage import name
 
 # Fractions of each long noise recording reserved for the three groups.
 PARTITIONS = {"train": (0.0, 0.6), "validation": (0.6, 0.8), "test": (0.8, 1.0)}
@@ -74,7 +75,7 @@ def find_noise(noise_dir: Path, room: str, mic: str, kind: str) -> Path:
     """Find the distractor recording for this room and microphone."""
 
     pattern = f"*-mc{int(mic):02d}-*.wav"
-    matches = list((noise_dir / room / kind).glob(pattern))
+    matches = list((noise_dir / name(room) / kind).glob(pattern))
     if len(matches) != 1:
         raise FileNotFoundError(
             f"Expected exactly one {kind} noise file for {room} mic {mic}; "

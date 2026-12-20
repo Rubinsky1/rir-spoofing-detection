@@ -1,141 +1,112 @@
-"""Build paired physical and digitally reverberated VOiCES recordings."""
+"""Pair physical room recordings with digitally reverberated source speech."""
 
+import csv
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 import soundfile as sf
 
 from model.audio.rir import Waveform, create_spoofed
 from model.config import SAMPLE_RATE
-from model.data.layout import DatasetSplit
+from model.data.layout import DatasetSplit, PairRow
+from model.data.splits import check_groups
+from model.storage import local_file, name
 from model.voices.recordings import load_audio, load_rir
 
-RirCache = dict[tuple[str, int], Waveform]
+COLUMNS = {
+    "source",
+    "filename",
+    "speaker",
+    "room",
+    "mic",
+    "degrees",
+    "distractor",
+}
 
 
 def read_split(
-    voices_dir: Path, split: str, limit: int | None, seed: int
-) -> pd.DataFrame:
-    """Select clean recordings in a reproducibly shuffled order."""
+    root: Path, split: str, limit: int | None, seed: int
+) -> list[PairRow]:
+    """Start with recordings without background distractors."""
 
-    recordings = pd.read_csv(voices_dir / "references" / f"{split}_index.csv")
+    index = root / "references" / f"{split}_index.csv"
+    with index.open(newline="", encoding="utf-8-sig") as file:
+        reader = csv.DictReader(file)
+        if missing := COLUMNS.difference(reader.fieldnames or []):
+            raise ValueError(f"{index} missing columns: {sorted(missing)}")
+        rows = [row for row in reader if row["distractor"] == "none"]
 
-    required = {
-        "distractor",
-        "source",
-        "filename",
-        "speaker",
-        "room",
-        "mic",
-        "degrees",
-    }
+    if not rows:
+        raise ValueError(f"No usable recordings in {index}")
 
-    if missing := required - set(recordings.columns):
-        raise ValueError(f"{split} index missing columns: {sorted(missing)}")
-
-    # Use recordings without distractor noise.
-    recordings = recordings[recordings["distractor"] == "none"].sample(
-        frac=1, random_state=seed
-    )
-
-    if limit is not None:
-        recordings = recordings.head(limit)
-
-    if recordings.empty:
-        raise ValueError(f"No usable recordings in {split} index")
-
-    return recordings.reset_index(drop=True)
+    # This permutation matches the order used in our first VOiCES runs.
+    order = np.random.RandomState(seed).permutation(len(rows))
+    selected = [rows[i] for i in order[:limit]]
+    if any(not (row[key] or "").strip() for row in selected for key in COLUMNS):
+        raise ValueError(f"Incomplete VOiCES row in {index}")
+    return selected
 
 
 def prepare_split(
-    recordings: pd.DataFrame,
+    rows: list[PairRow],
     target: DatasetSplit,
-    voices_dir: Path,
-    rirs: RirCache,
+    root: Path,
+    responses: dict[tuple[str, int], Waveform],
 ) -> None:
-    """Write matched WAV pairs and their source metadata for one split."""
+    """Match the duration and average level of each physical recording."""
 
-    metadata = []
-
-    split = target.name
     target.create()
+    metadata = []
+    for index, row in enumerate(rows):
+        speech = load_audio(local_file(root, row["source"]))
+        recording = load_audio(local_file(root, row["filename"]))
+        if abs(len(speech) - len(recording)) > SAMPLE_RATE * 0.1:
+            print(f"Duration mismatch over 100 ms: {row['source']}")
 
-    print(f"Preparing {split}: {len(recordings)} pairs")
+        key = (name(row["room"]), int(row["mic"]))
+        if key not in responses:
+            responses[key] = load_rir(*key, voices_dir=root)
+        real, spoofed = create_spoofed(
+            speech, responses[key], len(recording), recording
+        )
 
-    for pair_id, row in recordings.iterrows():
-        speech_path = voices_dir / row["source"]
-        speech_room_path = voices_dir / row["filename"]
-
-        source = load_audio(speech_path)
-        real = load_audio(speech_room_path)
-
-        # The distant recording defines the target duration.
-        target_length = len(real)
-
-        # Keep the pair but flag a mismatch larger than 100 ms.
-        if abs(len(source) - target_length) > SAMPLE_RATE * 0.1:
-            print(f"Warning: duration does not match for {row['source']}")
-
-        # Reuse the same measured RIR for each room/microphone combination.
-        key = (row["room"], int(row["mic"]))
-        if key not in rirs:
-            rirs[key] = load_rir(*key, voices_dir=voices_dir)
-        rir = rirs[key]
-
-        try:
-            real, spoofed = create_spoofed(source, rir, target_length, real)
-        except ValueError as exc:
-            raise ValueError(
-                f"Cannot prepare {speech_room_path}: {exc}"
-            ) from exc
-
-        real_path, spoof_path = target.output_pair(pair_id)
-        sf.write(real_path, real, SAMPLE_RATE)
-        sf.write(spoof_path, spoofed, SAMPLE_RATE)
-
+        left, right = target.output_pair(index)
+        sf.write(left, real, SAMPLE_RATE)
+        sf.write(right, spoofed, SAMPLE_RATE)
         metadata.append(
             {
-                "pair_id": pair_id,
-                "real_file": real_path.name,
-                "spoofed_file": spoof_path.name,
+                "pair_id": index,
+                "real_file": left.name,
+                "spoofed_file": right.name,
                 "source": row["source"],
                 "recording": row["filename"],
                 "speaker": row["speaker"],
                 "room": row["room"],
                 "mic": row["mic"],
                 "degrees": row["degrees"],
-                "real_duration": target_length / SAMPLE_RATE,
+                "real_duration": len(real) / SAMPLE_RATE,
                 "real_rms": float(np.sqrt(np.mean(real**2))),
                 "spoofed_rms": float(np.sqrt(np.mean(spoofed**2))),
             }
         )
+        if len(metadata) % 100 == 0:
+            print(f"{target.name}: {len(metadata)}/{len(rows)}", flush=True)
 
-        if (pair_id + 1) % 100 == 0:
-            print(f"{split}: {pair_id + 1}/{len(recordings)} pairs")
-
-    pd.DataFrame(metadata).to_csv(target.metadata, index=False)
-
-    print(f"prep done {split}: {len(metadata)} real + {len(metadata)} spoofed")
+    target.write_pairs(metadata)
 
 
 def prepare_dataset(
     voices_dir: Path, output_dir: Path, limit: int | None = None, seed: int = 42
 ) -> None:
-    """Build the training and test pairs using the same selection settings."""
+    """Check speaker separation before creating thousands of WAVs."""
 
-    if limit is not None and limit < 1:
-        raise ValueError("The pair limit must be positive")
-    if output_dir.exists():
-        raise FileExistsError(f"Output already exists: {output_dir}")
-
-    train = read_split(voices_dir, "train", limit, seed)
-    test = read_split(voices_dir, "test", limit, seed)
-    for column in ("source", "speaker"):
-        overlap = set(train[column]) & set(test[column])
-        print(f"Selected train/test {column} overlap: {len(overlap)}")
-
-    rirs: RirCache = {}
-    prepare_split(train, DatasetSplit(output_dir, "train"), voices_dir, rirs)
-    prepare_split(test, DatasetSplit(output_dir, "test"), voices_dir, rirs)
-    print(f"DONE: dataset saved to: {output_dir}")
+    rows = {
+        split: read_split(voices_dir, split, limit, seed)
+        for split in ("train", "test")
+    }
+    check_groups(rows["train"], rows["test"])
+    responses: dict[tuple[str, int], Waveform] = {}
+    for split, pairs in rows.items():
+        prepare_split(
+            pairs, DatasetSplit(output_dir, split), voices_dir, responses
+        )

@@ -1,6 +1,5 @@
 """Expand matched VOiCES pairs with shared background noise."""
 
-import csv
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,7 +10,7 @@ import soundfile as sf
 from model.audio.rir import Waveform
 from model.config import SAMPLE_RATE
 from model.data.layout import DatasetSplit, PairRow
-from model.data.splits import validation_speakers
+from model.data.splits import load_splits
 from model.voices.noise import find_noise, mix_pair, read_noise
 
 NOISE_TYPES = ("babb", "musi", "tele")
@@ -141,12 +140,7 @@ def augment_split(
         if len(metadata) % 400 == 0:
             print(f"{split}: {len(metadata)} pairs", flush=True)
 
-    with target.metadata.open("w", newline="", encoding="utf-8") as file:
-        writer = csv.DictWriter(file, fieldnames=metadata[0].keys())
-        writer.writeheader()
-        writer.writerows(metadata)
-
-    print(f"{split}: saved {len(metadata)} pairs", flush=True)
+    target.write_pairs(metadata)
 
 
 def build_broad_dataset(
@@ -155,31 +149,28 @@ def build_broad_dataset(
     """Create a new dataset with original and background-noise variants."""
 
     noise_dir = voices_dir / "distant-16k" / "distractors"
-    rows_by_split = {
-        split: DatasetSplit(input_dir, split).read_pairs(
-            "pair_id", "speaker", "room", "mic"
-        )
-        for split in ("train", "test")
-    }
-
-    train_speakers = {row["speaker"] for row in rows_by_split["train"]}
-    test_speakers = {row["speaker"] for row in rows_by_split["test"]}
-    if train_speakers & test_speakers:
+    splits = load_splits(input_dir)
+    if "train" not in splits:
+        raise ValueError("Augmentation needs a VOiCES training split")
+    first = splits["train"][0]
+    if "recording" not in first or "background" in first:
         raise ValueError(
-            "Training and test metadata contain the same speakers."
+            "Start with VOiCES pairs without added background noise"
         )
 
-    # Use the training split seed, independently of the noise seed.
-    val_speakers = validation_speakers(train_speakers)
+    # Preserve the preparation order so the same seed picks the same noise.
+    training = sorted(
+        splits["train"] + splits["validation"],
+        key=lambda row: int(row["pair_id"]),
+    )
+    validation = {row["speaker"] for row in splits["validation"]}
     rng = np.random.default_rng(seed)
-    output_dir.mkdir(parents=True, exist_ok=False)
-
-    for split, rows in rows_by_split.items():
+    for split, rows in (("train", training), ("test", splits["test"])):
         augment_split(
             rows,
             DatasetSplit(input_dir, split),
             DatasetSplit(output_dir, split),
             noise_dir,
-            val_speakers,
+            validation,
             rng,
         )
