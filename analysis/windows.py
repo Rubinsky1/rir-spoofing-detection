@@ -10,6 +10,7 @@ from model.audio.preprocessing import NUM_SAMPLES
 from model.config import SAMPLE_RATE, SPOOF_THRESHOLD
 from model.errors import InvalidAudioError
 from model.inference import Scorer
+from model.progress import track
 
 BATCH_SIZE = 16
 
@@ -63,7 +64,9 @@ def summarize(scores: list[float | None], trailing: int) -> WindowResult:
     )
 
 
-def score_windows(scorer: Scorer, path: Path) -> WindowResult:
+def score_windows(
+    scorer: Scorer, path: Path, *, show_progress: bool = False
+) -> WindowResult:
     """
     Decode once, pad a short recording once and ignore a longer file's tail.
     """
@@ -75,7 +78,10 @@ def score_windows(scorer: Scorer, path: Path) -> WindowResult:
     indices: list[int] = []
     features: list[torch.Tensor] = []
 
-    for index in range(count):
+    # Dataset runs already have a bar for the pair being processed.
+    windows = range(count)
+    steps = track(windows, "Score windows") if show_progress else windows
+    for index in steps:
         start = index * NUM_SAMPLES
         clip = waveform[:, start : start + NUM_SAMPLES]
         try:

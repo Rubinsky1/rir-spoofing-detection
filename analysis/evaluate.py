@@ -9,6 +9,7 @@ from model.checkpoints import read_checkpoint
 from model.config import EVALUATION_MODES, SPOOF_THRESHOLD
 from model.data.layout import CLEAN, DatasetSplit
 from model.inference import Scorer
+from model.progress import track
 
 
 @dataclass
@@ -77,7 +78,7 @@ def evaluate_dataset(
         if pairs[0].get("comparison") == CLEAN
         else ("real", "spoofed")
     )
-    for pair in pairs:
+    for pair in track(pairs, f"Evaluate {scorer.preprocess.mode}"):
         real = source.real / pair["real_file"]
         spoofed = source.spoofed / pair["spoofed_file"]
         real_score = scorer.score(real)

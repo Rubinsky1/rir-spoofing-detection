@@ -9,6 +9,7 @@ from model import storage
 from model.checkpoints import read_checkpoint
 from model.data.layout import CLEAN, DatasetSplit
 from model.inference import Scorer
+from model.progress import track
 
 
 @dataclass
@@ -60,7 +61,7 @@ def compare_windows(
     diagnostic = pairs[0].get("comparison") == CLEAN
     labels = {"real": "clean", "spoofed": "convolved"} if diagnostic else {}
 
-    for row in pairs:
+    for row in track(pairs, "Compare window decisions"):
         for actual, path in (
             ("real", split.real / row["real_file"]),
             ("spoofed", split.spoofed / row["spoofed_file"]),
@@ -115,7 +116,7 @@ def window_report(
         result = compare_windows(scorer, storage.dataset(dataset), limit)
     else:
         assert audio is not None
-        result = asdict(score_windows(scorer, audio))
+        result = asdict(score_windows(scorer, audio, show_progress=True))
     return {
         "name": checkpoint,
         "checkpoint": weights.describe(),
