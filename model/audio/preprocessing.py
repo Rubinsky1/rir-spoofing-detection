@@ -54,7 +54,13 @@ class AudioPreprocessor:
     def __call__(self, path: str | Path) -> torch.Tensor:
         """Read a recording, apply the selected mode and return its features."""
 
-        waveform = self._read_mono(path)
+        return self.features(self.read_mono(path))
+
+    def features(self, waveform: torch.Tensor) -> torch.Tensor:
+        """
+        Transform one already decoded mono waveform at the model sample rate.
+        """
+
         waveform = self._apply_mode(waveform)
 
         # Keep the first four seconds and fill any missing samples with silence.
@@ -86,7 +92,7 @@ class AudioPreprocessor:
         return log_spec
 
     @staticmethod
-    def _read_mono(path: str | Path) -> torch.Tensor:
+    def read_mono(path: str | Path) -> torch.Tensor:
         """Return one audio channel at the sample rate used in training."""
 
         try:

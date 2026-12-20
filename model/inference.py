@@ -31,16 +31,19 @@ class Scorer:
         self.device = next(model.parameters()).device
         self.preprocess = AudioPreprocessor(mode)
 
+    def prepare(self, waveform: torch.Tensor) -> torch.Tensor:
+        """Reject unusable features before adding a clip to a batch."""
+
+        features = self.preprocess.features(waveform)
+        if not torch.isfinite(features).all() or features.std().item() == 0:
+            raise InvalidAudioError("Audio has no usable spectral variation")
+        return features
+
     @torch.inference_mode()
     def score_features(self, features: list[torch.Tensor]) -> list[float]:
         """Stack one or more clips and return their unrounded spoof scores."""
 
         batch = torch.stack(features)
-        if (
-            not torch.isfinite(batch).all()
-            or (batch.flatten(1).std(dim=1) == 0).any()
-        ):
-            raise InvalidAudioError("Audio has no usable spectral variation")
 
         scores = torch.sigmoid(self.model(batch.to(self.device)))
         if not torch.isfinite(scores).all():
@@ -50,7 +53,8 @@ class Scorer:
     def score(self, path: str | Path) -> float:
         """Score one path using the same features as training."""
 
-        return self.score_features([self.preprocess(path)])[0]
+        waveform = self.preprocess.read_mono(path)
+        return self.score_features([self.prepare(waveform)])[0]
 
 
 def predict_spoof_score(
