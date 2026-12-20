@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 from model import storage
+from model.progress import byte_progress
 
 URL = (
     "https://lab41openaudiocorpus.s3.us-east-1.amazonaws.com/"
@@ -56,11 +57,10 @@ def download_archive(path: Path) -> None:
         return
 
     headers = {"If-Match": ETAG, "Range": f"bytes={offset}-"}
-    print(
-        f"Downloading VOiCES from {offset / GIB:.2f} of {SIZE / GIB:.2f} GiB",
-        flush=True,
-    )
-    with urlopen(Request(URL, headers=headers), timeout=120) as response:
+    with (
+        byte_progress("Download VOiCES", SIZE, offset) as report,
+        urlopen(Request(URL, headers=headers), timeout=120) as response,
+    ):
         expected = f"bytes {offset}-{SIZE - 1}/{SIZE}"
         if (
             response.status != 206
@@ -70,9 +70,8 @@ def download_archive(path: Path) -> None:
         with path.open("ab") as file:
             while chunk := response.read(4 * 1024**2):
                 file.write(chunk)
-                if file.tell() // GIB > offset // GIB:
-                    print(f"Downloaded {file.tell() / GIB:.1f} GiB", flush=True)
                 offset = file.tell()
+                report(offset)
     if offset != SIZE:
         raise OSError("Download interrupted. Run the same command to resume.")
 
@@ -82,9 +81,13 @@ def extract_archive(archive: Path, folder: Path) -> None:
     Unpack only regular files in the expected tree. Never follow tar links.
     """
 
-    print("Extracting VOiCES…", flush=True)
     folder.mkdir()
-    with gzip.open(archive, "rb") as stream:
+    size = archive.stat().st_size
+    with (
+        archive.open("rb") as raw,
+        gzip.GzipFile(fileobj=raw) as stream,
+        byte_progress("Extract VOiCES", size) as report,
+    ):
         with tarfile.open(fileobj=stream, mode="r|") as tar:
             for entry in tar:
                 relative = Path(entry.name).relative_to("VOiCES_devkit")
@@ -94,10 +97,15 @@ def extract_archive(archive: Path, folder: Path) -> None:
                     raise ValueError(f"Unexpected archive entry: {entry.name}")
                 entry.name = relative.as_posix()
                 tar.extract(entry, path=folder, filter="data")
+                # Only the compressed size is known before extraction.
+                position = raw.tell()
+                if position < size:
+                    report(position)
         # Reading to the end also checks the gzip trailer.
         while stream.read(1024**2):
             pass
-    check_devkit(folder)
+        check_devkit(folder)
+        report(size)
 
 
 def ensure_voices(download: bool) -> Path:
