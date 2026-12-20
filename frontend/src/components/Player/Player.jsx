@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from "react";
+import AudioProgress from "../AudioProgress/AudioProgress.jsx";
 import Waveform from "../Waveform/Waveform.jsx";
 import { useWaveform } from "../../hooks/useWaveform.js";
 import styles from "./Player.module.css";
 
 const STATUS_LABEL = {
-  analysing: "Analysing…",
+  queued: "Queued",
   done: "Analysed",
   error: "Error",
 };
 
 /** Play a recording and display its waveform and analysis status. */
-export default function Player({ file, status, error, onRemove }) {
+export default function Player({ file, status, upload, error, onRemove }) {
   const audioRef = useRef(null);
   const [time, setTime] = useState(0);
   const { peaks, duration, error: waveError } = useWaveform(file);
@@ -39,6 +40,9 @@ export default function Player({ file, status, error, onRemove }) {
     <div className={styles.player}>
       <div className={styles.header}>
         <span className={styles.name}>{file.name}</span>
+        {status === "analysing" && (
+          <AudioProgress upload={upload} message="Analysing…" />
+        )}
         {STATUS_LABEL[status] && (
           <span className={`${styles.status} ${styles[status]}`}>
             {STATUS_LABEL[status]}

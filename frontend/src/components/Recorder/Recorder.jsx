@@ -1,9 +1,10 @@
 import { useRecorder } from "../../hooks/useRecorder.js";
+import AudioProgress from "../AudioProgress/AudioProgress.jsx";
 import styles from "./Recorder.module.css";
 
 /** Offer normal recording and the optional extra room response. */
 export default function Recorder({ onFile, extraRir }) {
-  const { status, error, start, stop } = useRecorder(onFile);
+  const { status, upload, error, start, stop } = useRecorder(onFile);
 
   return (
     <div className={styles.recorder}>
@@ -38,7 +39,9 @@ export default function Recorder({ onFile, extraRir }) {
         <span role="status">Opening microphone...</span>
       )}
       {status === "processing" && (
-        <span role="status">Processing recording...</span>
+        <span role="status">
+          <AudioProgress upload={upload} message="Processing recording…" />
+        </span>
       )}
       <span className={styles.help}>
         {extraRir === false ? (

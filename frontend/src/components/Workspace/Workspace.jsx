@@ -1,3 +1,4 @@
+import { batchProgress } from "../../sessions/state.js";
 import Pickup from "../Pickup/Pickup.jsx";
 import Player from "../Player/Player.jsx";
 import Recorder from "../Recorder/Recorder.jsx";
@@ -20,7 +21,8 @@ export default function Workspace({
   onAnalyse,
 }) {
   const hasFiles = items.length > 0;
-  const analysing = items.some((item) => item.status === "analysing");
+  const { total, finished, failed } = batchProgress(items);
+  const analysing = finished < total;
 
   return (
     <main className={hasFiles ? styles.mainFilled : styles.main}>
@@ -45,12 +47,26 @@ export default function Workspace({
           <Recorder extraRir={extraRir} onFile={(file) => onFiles([file])} />
         </div>
 
+        {total > 1 && (analysing || total === items.length) && (
+          <div className={styles.batch}>
+            <span role="status">
+              {finished} of {total} files processed
+              {failed > 0 && ` · ${failed} failed`}
+            </span>
+            <progress
+              aria-label="Files processed"
+              max={total}
+              value={finished}
+            />
+          </div>
+        )}
         {!hasFiles && <Pickup onFiles={onFiles} />}
         {items.map((item) => (
           <Player
             key={item.id}
             file={item.file}
             status={item.status}
+            upload={item.upload}
             error={item.error}
             onRemove={() => onRemove(item.id)}
           />

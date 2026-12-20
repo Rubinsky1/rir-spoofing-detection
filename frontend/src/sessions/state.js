@@ -1,9 +1,10 @@
 /**
- * @typedef {"idle" | "analysing" | "done" | "error"} Status
+ * @typedef {"idle" | "queued" | "analysing" | "done" | "error"} Status
  * @typedef {object} Item
  * @property {string} id
  * @property {File} file
  * @property {Status} status
+ * @property {number} [upload] Fraction sent while the browser is uploading.
  * @property {import("../api/contract.js").Prediction | null} result
  * @property {string | null} error
  *
@@ -76,12 +77,32 @@ export function updateItems(state, sessionId, change) {
 }
 
 /**
+ * Keep a queued file busy until its turn in the shared queue.
+ * @param {Item} item
+ */
+export function isBusy(item) {
+  return item.status === "queued" || item.status === "analysing";
+}
+
+/**
+ * Count only files submitted for analysis. New files can arrive mid-run.
+ * @param {Item[]} items
+ */
+export function batchProgress(items) {
+  const submitted = items.filter((item) => item.status !== "idle");
+  const total = submitted.length;
+  const finished = total - submitted.filter(isBusy).length;
+  const failed = submitted.filter((item) => item.status === "error").length;
+  return { total, finished, failed };
+}
+
+/**
  * Show ongoing work before any errors from earlier files.
  * @param {Session} session
  * @returns {Status}
  */
 export function sessionStatus({ items }) {
-  if (items.some((item) => item.status === "analysing")) return "analysing";
+  if (items.some(isBusy)) return "analysing";
   if (items.some((item) => item.status === "error")) return "error";
   if (items.length && items.every((item) => item.status === "done"))
     return "done";

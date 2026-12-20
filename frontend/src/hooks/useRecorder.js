@@ -24,6 +24,7 @@ function discard(recording) {
  */
 export function useRecorder(onFile) {
   const [status, setStatus] = useState("idle");
+  const [upload, setUpload] = useState();
   const [error, setError] = useState("");
   const mounted = useRef(false);
   /** @type {import("react").RefObject<Recording | null>} */
@@ -100,7 +101,7 @@ export function useRecorder(onFile) {
       if (!mounted.current) return;
 
       let wav = recordingToWav(recording);
-      if (recording.manipulateRir) wav = await applyExtraRir(wav);
+      if (recording.manipulateRir) wav = await applyExtraRir(wav, setUpload);
 
       if (!mounted.current) return;
       const name = recording.manipulateRir
@@ -113,9 +114,12 @@ export function useRecorder(onFile) {
       if (mounted.current)
         setError(`Failed to process recording: ${error.message}`);
     } finally {
-      if (mounted.current) setStatus("idle");
+      if (mounted.current) {
+        setUpload(undefined);
+        setStatus("idle");
+      }
     }
   }
 
-  return { status, error, start, stop };
+  return { status, upload, error, start, stop };
 }

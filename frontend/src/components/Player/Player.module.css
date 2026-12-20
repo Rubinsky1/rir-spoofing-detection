@@ -2,7 +2,7 @@
 .header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .name { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status { font-size: .8rem; color: var(--muted); }
-.analysing { color: var(--primary); }
+.queued { color: var(--muted); }
 .done { color: var(--ok); }
 .error { color: var(--danger); font-size: .85rem; margin: 8px 0 0; }
 .remove { background: none; border: 0; font-size: 1.3rem; color: var(--muted); cursor: pointer; }
