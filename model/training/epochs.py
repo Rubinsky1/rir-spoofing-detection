@@ -1,18 +1,19 @@
 """Train or evaluate the detector one batch at a time."""
 
+from collections.abc import Iterable
+
 import torch
 from torch import nn
 from torch.optim import Optimizer
-from torch.utils.data import DataLoader
 
 from model.config import SPOOF_THRESHOLD
 from model.data.dataset import Example
 from model.training.adversarial import AdversarialTrainer
 
-Loader = DataLoader[Example]
 
-
-def evaluate(model: nn.Module, loader: Loader) -> tuple[float, float]:
+def evaluate(
+    model: nn.Module, batches: Iterable[Example]
+) -> tuple[float, float]:
     """Return separate real and spoofed accuracies for a data loader."""
 
     model.eval()
@@ -22,7 +23,7 @@ def evaluate(model: nn.Module, loader: Loader) -> tuple[float, float]:
 
     # Count the two classes separately so one cannot hide errors in the other.
     with torch.no_grad():
-        for specs, labels in loader:
+        for specs, labels in batches:
             specs, labels = specs.to(model_device), labels.to(model_device)
             preds = (torch.sigmoid(model(specs)) >= SPOOF_THRESHOLD).float()
             for label in (0, 1):
@@ -38,7 +39,7 @@ def evaluate(model: nn.Module, loader: Loader) -> tuple[float, float]:
 
 def train_epoch(
     model: nn.Module,
-    loader: Loader,
+    batches: Iterable[Example],
     criterion: nn.Module,
     optimizer: Optimizer,
     adversary: AdversarialTrainer | None = None,
@@ -48,7 +49,7 @@ def train_epoch(
     model_device = next(model.parameters()).device
     model.train()
     train_loss = 0.0
-    for specs, labels in loader:
+    for specs, labels in batches:
         specs, labels = specs.to(model_device), labels.to(model_device)
 
         if adversary is not None:

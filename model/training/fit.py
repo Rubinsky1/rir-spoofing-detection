@@ -13,11 +13,14 @@ from model.architectures import build_detector
 from model.architectures.adversarial import AuxiliaryDiscriminator
 from model.checkpoints import Checkpoint, TrainingInfo, read_checkpoint
 from model.config import EVALUATION_MODES
-from model.data.dataset import RIRSpoofDataset
+from model.data.dataset import Example, RIRSpoofDataset
 from model.data.layout import DatasetSplit
 from model.data.splits import load_splits
+from model.progress import track
 from model.training.adversarial import AdversarialTrainer
-from model.training.epochs import Loader, evaluate, train_epoch
+from model.training.epochs import evaluate, train_epoch
+
+Loader = DataLoader[Example]
 
 BATCH_SIZE = 16
 
@@ -94,9 +97,10 @@ def train_model(
     best = None
     best_acc = -1.0
     for epoch in range(1, epochs + 1):
-        loss = train_epoch(model, train_loader, criterion, optimizer, adversary)
+        batches = track(train_loader, f"Train {epoch}/{epochs}")
+        loss = train_epoch(model, batches, criterion, optimizer, adversary)
         results = {
-            mode: evaluate(model, loader)
+            mode: evaluate(model, track(loader, f"Validate {mode}"))
             for mode, loader in val_loaders.items()
         }
         # Give each class and each recording condition equal weight.
