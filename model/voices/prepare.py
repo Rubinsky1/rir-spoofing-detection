@@ -10,6 +10,7 @@ from model.audio.rir import Waveform, create_spoofed
 from model.config import SAMPLE_RATE
 from model.data.layout import DatasetSplit, PairRow
 from model.data.splits import check_groups
+from model.progress import track
 from model.storage import local_file, name
 from model.voices.recordings import load_audio, load_rir
 
@@ -57,11 +58,12 @@ def prepare_split(
 
     target.create()
     metadata = []
-    for index, row in enumerate(rows):
+    mismatches = []
+    for index, row in enumerate(track(rows, f"Prepare {target.name}")):
         speech = load_audio(local_file(root, row["source"]))
         recording = load_audio(local_file(root, row["filename"]))
         if abs(len(speech) - len(recording)) > SAMPLE_RATE * 0.1:
-            print(f"Duration mismatch over 100 ms: {row['source']}")
+            mismatches.append(row["source"])
 
         key = (name(row["room"]), int(row["mic"]))
         if key not in responses:
@@ -89,8 +91,9 @@ def prepare_split(
                 "spoofed_rms": float(np.sqrt(np.mean(spoofed**2))),
             }
         )
-        if len(metadata) % 100 == 0:
-            print(f"{target.name}: {len(metadata)}/{len(rows)}", flush=True)
+
+    for filename in mismatches:
+        print(f"Duration mismatch over 100 ms: {filename}")
 
     target.write_pairs(metadata)
 

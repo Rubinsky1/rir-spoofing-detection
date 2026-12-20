@@ -11,6 +11,7 @@ from model.audio.rir import Waveform
 from model.config import SAMPLE_RATE
 from model.data.layout import DatasetSplit, PairRow
 from model.data.splits import load_splits
+from model.progress import track
 from model.voices.noise import find_noise, mix_pair, read_noise
 
 NOISE_TYPES = ("babb", "musi", "tele")
@@ -120,7 +121,7 @@ def augment_split(
     target.create()
     metadata: list[dict[str, object]] = []
 
-    for row in rows:
+    for row in track(rows, f"Augment {split}"):
         pair = read_pair(source, row)
 
         if split == "test":
@@ -136,9 +137,6 @@ def augment_split(
                     pair, len(metadata), kind, partition, target, noise_dir, rng
                 )
             )
-
-        if len(metadata) % 400 == 0:
-            print(f"{split}: {len(metadata)} pairs", flush=True)
 
     target.write_pairs(metadata)
 

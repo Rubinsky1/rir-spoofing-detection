@@ -10,6 +10,7 @@ import soundfile as sf
 
 from model.data.layout import CLEAN, PHYSICAL, DatasetSplit, PairRow
 from model.data.splits import check_groups
+from model.progress import track
 from model.storage import local_file
 
 EXTRA = ("room", "mic", "dataset", "sample_id", "rir_id")
@@ -110,7 +111,7 @@ def import_pairs(manifest: Path, output: Path) -> None:
     for split_name, rows in read_manifest(manifest).items():
         split = DatasetSplit(output, split_name)
         split.create()
-        for index, row in enumerate(rows):
+        for index, row in enumerate(track(rows, f"Import {split_name}")):
             row["pair_id"] = str(index)
             for column, target in zip(
                 ("real_file", "spoofed_file"),

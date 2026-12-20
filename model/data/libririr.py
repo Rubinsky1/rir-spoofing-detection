@@ -7,6 +7,7 @@ from urllib.parse import urlencode
 from urllib.request import urlopen
 
 from model import storage
+from model.progress import track
 
 SERVER = "https://datasets-server.huggingface.co"
 DATASET = "mandipgoswami/LibriRIR-100"
@@ -55,7 +56,8 @@ def write_sample(folder: Path, limit: int, offset: int) -> Path:
     with manifest.open("x", encoding="utf-8", newline="") as file:
         writer = csv.DictWriter(file, fieldnames=COLUMNS)
         writer.writeheader()
-        for index, item in enumerate(rows, start=offset):
+        pairs = track(rows, "Download LibriRIR pairs")
+        for index, item in enumerate(pairs, start=offset):
             row = item["row"]
             if item["row_idx"] != index or row["split"] != "validation":
                 raise ValueError(
