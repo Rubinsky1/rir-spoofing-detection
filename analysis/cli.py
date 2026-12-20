@@ -23,6 +23,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     predict.add_argument("audio", type=Path)
 
+    batch = commands.add_parser(
+        "batch",
+        help="Score several recordings and print one JSON line per file",
+    )
+    batch.add_argument("files", nargs="*", type=Path)
+    batch.add_argument(
+        "--stdin",
+        action="store_true",
+        help="Read one JSON path string per line",
+    )
+
     evaluate = commands.add_parser(
         "evaluate", help="Score matched real and spoofed pairs"
     )
@@ -40,7 +51,7 @@ def build_parser() -> argparse.ArgumentParser:
         "inspect", help="Validate the checkpoint and print its settings as JSON"
     )
 
-    for command in (predict, evaluate, inspect):
+    for command in (predict, batch, evaluate, inspect):
         command.add_argument(
             "--architecture",
             choices=ARCHITECTURES,
@@ -67,14 +78,14 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def run(args: argparse.Namespace) -> None:
+def run(args: argparse.Namespace) -> int:
     """Load only the selected task. Adding a room response needs no detector."""
 
     if args.command == "apply-rir":
         from analysis.tasks.apply_rir import manipulate
 
         manipulate(args.audio, args.output, args.voices_dir)
-        return
+        return 0
 
     if args.command == "inspect":
         from model.checkpoints import read_checkpoint
@@ -87,7 +98,7 @@ def run(args: argparse.Namespace) -> None:
             "checkpoint" if checkpoint.training else "assumed for plain weights"
         )
         print(json.dumps(info, indent=2, allow_nan=False))
-        return
+        return 0
 
     from model.inference import load_detector
 
@@ -97,12 +108,18 @@ def run(args: argparse.Namespace) -> None:
 
         # The backend reads the entire output as a single JSON object.
         print(json.dumps(analyse(model, args.audio), allow_nan=False))
+    elif args.command == "batch":
+        from analysis.tasks.batch import score_files, stdin_paths
+
+        return score_files(model, stdin_paths() if args.stdin else args.files)
     elif args.command == "evaluate":
         from analysis.tasks.evaluate import evaluate_dataset
 
         evaluate_dataset(
             model, args.dataset, args.split, args.mode, args.limit, args.csv
         )
+
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -111,6 +128,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
+    if args.command == "batch" and bool(args.files) == args.stdin:
+        parser.error("Provide either audio paths or --stdin")
     if args.command == "evaluate":
         if args.limit is not None and args.limit < 1:
             parser.error("--limit must be positive")
@@ -120,7 +139,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"Output already exists: {args.output}")
 
     try:
-        run(args)
+        return run(args)
     except InvalidAudioError as exc:
         print(exc, file=sys.stderr)
         return 2  # Bad recording (HTTP 400).
@@ -130,5 +149,3 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, RuntimeError, ValueError) as exc:
         print(f"{args.command} failed: {exc}", file=sys.stderr)
         return 1
-
-    return 0
