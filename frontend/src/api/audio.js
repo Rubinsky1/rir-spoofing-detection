@@ -1,9 +1,4 @@
-import {
-  ANALYSE_PATH,
-  RIR_PATH,
-  MAX_UPLOAD_BYTES,
-  isPrediction,
-} from "../../../shared/audioApi.mjs";
+import { MAX_UPLOAD_BYTES, isPrediction } from "./contract.js";
 
 /**
  * Send the audio bytes directly. The backend reads the filename separately.
@@ -14,7 +9,7 @@ import {
 async function upload(path, audio, filename) {
   if (!audio.size) throw new Error("The audio file is empty.");
   if (audio.size > MAX_UPLOAD_BYTES)
-    throw new Error("The audio exceeds 100 MB.");
+    throw new Error("The audio exceeds 100 MiB.");
 
   const response = await fetch(path, {
     method: "POST",
@@ -35,10 +30,10 @@ async function upload(path, audio, filename) {
 /**
  * Score an uploaded or recorded file.
  * @param {File} file
- * @returns {Promise<import("../../../shared/audioApi.mjs").Prediction>}
+ * @returns {Promise<import("./contract.js").Prediction>}
  */
 export async function analyseFile(file) {
-  const response = await upload(ANALYSE_PATH, file, file.name);
+  const response = await upload("/api/analyse", file, file.name);
   const prediction = await response.json().catch(() => null);
   if (!isPrediction(prediction)) throw new Error("Invalid analysis result.");
   return prediction;
@@ -49,13 +44,20 @@ export async function analyseFile(file) {
  * @param {Blob} wav
  */
 export async function applyExtraRir(wav) {
-  const response = await upload(RIR_PATH, wav);
+  const response = await upload("/api/manipulate-rir", wav);
   const result = await response.blob();
   if (result.type !== "audio/wav" || !result.size) {
     throw new Error("The server did not return a WAV recording.");
   }
   if (result.size > MAX_UPLOAD_BYTES) {
-    throw new Error("The manipulated recording exceeds 100 MB.");
+    throw new Error("The manipulated recording exceeds 100 MiB.");
   }
   return result;
+}
+
+/** Ask the running detector which weights and recording options it has. */
+export async function loadDetectorInfo() {
+  const response = await fetch("/api/info", { cache: "no-store" });
+  if (!response.ok) throw new Error("Cannot read detector settings");
+  return response.json();
 }

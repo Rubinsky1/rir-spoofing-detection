@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { waveformPeaks } from "../audio/waveform.js";
-import { MAX_UPLOAD_BYTES } from "../../../shared/audioApi.mjs";
+import { MAX_UPLOAD_BYTES } from "../api/contract.js";
 
 /** Decode a file for display and ignore results from previous files. */
 export function useWaveform(file) {
@@ -15,7 +15,7 @@ export function useWaveform(file) {
       setState({
         peaks: null,
         duration: 0,
-        error: "The audio exceeds 100 MB.",
+        error: "The audio exceeds 100 MiB.",
       });
       return;
     }

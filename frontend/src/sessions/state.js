@@ -4,7 +4,7 @@
  * @property {string} id
  * @property {File} file
  * @property {Status} status
- * @property {import("../../../shared/audioApi.mjs").Prediction | null} result
+ * @property {import("../api/contract.js").Prediction | null} result
  * @property {string | null} error
  *
  * @typedef {{id: number, name: string, items: Item[]}} Session
