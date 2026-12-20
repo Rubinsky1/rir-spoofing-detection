@@ -22,9 +22,9 @@ export function useSessions() {
   }
 
   /** Create IDs once, outside the state updater that React may call twice. */
-  function addFiles(sessionId, files) {
+  function addFiles(files) {
     const added = files.map(newItem);
-    changeItems(sessionId, (items) => [...items, ...added]);
+    changeItems(activeId, (items) => [...items, ...added]);
   }
 
   /** Discard pending uploads when closing the entire session. */
@@ -34,23 +34,23 @@ export function useSessions() {
   }
 
   /** Remove a file from both the waiting list and the visible workspace. */
-  function removeItem(sessionId, itemId) {
+  function removeItem(itemId) {
     queue.removeItem(itemId);
-    changeItems(sessionId, (items) =>
+    changeItems(activeId, (items) =>
       items.filter((item) => item.id !== itemId),
     );
   }
 
   /** Update only the file associated with this request. */
-  function analyseItem(sessionId, item) {
+  function analyseItem(item) {
     function update(patch) {
-      changeItems(sessionId, (items) =>
+      changeItems(activeId, (items) =>
         items.map((row) => (row.id === item.id ? { ...row, ...patch } : row)),
       );
     }
 
     update({ status: "analysing", result: null, error: null });
-    return queue.enqueue(sessionId, item.id, async () => {
+    return queue.enqueue(activeId, item.id, async () => {
       try {
         const result = await analyseFile(item.file);
         update({ status: "done", result });
@@ -61,15 +61,18 @@ export function useSessions() {
   }
 
   /** Mark the full selection as busy while the requests run one at a time. */
-  function analyseAll(session) {
-    const ready = session.items.filter((item) => item.status !== "analysing");
-    return Promise.all(ready.map((item) => analyseItem(session.id, item)));
+  function analyseAll() {
+    const ready = activeSession.items.filter(
+      (item) => item.status !== "analysing",
+    );
+    return Promise.all(ready.map(analyseItem));
   }
 
   return {
     sessions,
     activeSession,
-    setActiveId: (id) => setState((current) => ({ ...current, activeId: id })),
+    selectSession: (id) =>
+      setState((current) => ({ ...current, activeId: id })),
     addSession: () => setState(addSession),
     removeSession,
     addFiles,

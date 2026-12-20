@@ -1,6 +1,6 @@
 /**
  * Start one prediction at a time across the sessions in this workspace.
- * Each active request loads a Python model on the server.
+ * The server reuses the same model for all recordings.
  */
 export function createAnalysisQueue() {
   let pending = Promise.resolve();

@@ -2,7 +2,7 @@ import { useRecorder } from "../../hooks/useRecorder.js";
 import styles from "./Recorder.module.css";
 
 /** Offer normal recording and the optional extra room response. */
-export default function Recorder({ onFile }) {
+export default function Recorder({ onFile, extraRir }) {
   const { status, error, start, stop } = useRecorder(onFile);
 
   return (
@@ -25,7 +25,7 @@ export default function Recorder({ onFile }) {
             type="button"
             className={styles.record}
             onClick={() => start(true)}
-            disabled={status !== "idle"}
+            disabled={!extraRir || status !== "idle"}
           >
             Start recording (extra RIR)
           </button>
@@ -41,7 +41,14 @@ export default function Recorder({ onFile }) {
         <span role="status">Processing recording...</span>
       )}
       <span className={styles.help}>
-        An extra RIR adds reverberation to the existing recording.
+        {extraRir === false ? (
+          <>
+            To enable extra reverb, run{" "}
+            <code>uv run --no-sync rir.py fetch-rir</code> and reload.
+          </>
+        ) : (
+          "An extra RIR adds the response of room 1, microphone 1."
+        )}
       </span>
       {error && (
         <span className={styles.error} role="alert">
