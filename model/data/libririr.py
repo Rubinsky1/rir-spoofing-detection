@@ -3,11 +3,10 @@
 import csv
 import json
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
-from model.data.manifest import import_pairs
+from model import storage
 
 SERVER = "https://datasets-server.huggingface.co"
 DATASET = "mandipgoswami/LibriRIR-100"
@@ -92,19 +91,20 @@ def write_sample(folder: Path, limit: int, offset: int) -> Path:
     return manifest
 
 
-def sample_libririr(output: Path, limit: int, offset: int) -> None:
-    """Import validation rows as a separate test-only dataset."""
+def sample_libririr(limit: int, offset: int) -> Path:
+    """Cache each range as a local collection with its original row IDs."""
 
     if not 1 <= limit <= 25 or offset < 0:
         raise ValueError("Choose 1 to 25 pairs and a non-negative offset")
-    if output.exists():
-        raise FileExistsError(f"Output already exists: {output}")
 
-    with TemporaryDirectory() as temp:
-        try:
-            manifest = write_sample(Path(temp), limit, offset)
-        except (KeyError, IndexError, TypeError) as exc:
-            raise ValueError(
-                "Unexpected LibriRIR-100 dataset viewer format"
-            ) from exc
-        import_pairs(manifest, output, test_only=True)
+    folder = storage.RAW / "libririr" / f"{offset}-{offset + limit - 1}"
+    if not folder.exists():
+        with storage.staging(folder) as temp:
+            temp.mkdir()
+            try:
+                write_sample(temp, limit, offset)
+            except (KeyError, IndexError, TypeError) as exc:
+                raise ValueError(
+                    "Unexpected LibriRIR-100 viewer format"
+                ) from exc
+    return folder / "pairs.csv"
