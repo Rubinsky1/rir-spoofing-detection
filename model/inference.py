@@ -1,24 +1,13 @@
 """Load a trained detector and score individual recordings."""
 
+from io import BytesIO
 from pathlib import Path
 
 import torch
 
 from model.audio.preprocessing import AudioPreprocessor
-from model.checkpoints import read_checkpoint
 from model.config import SPOOF_THRESHOLD
 from model.errors import InvalidAudioError
-
-
-def load_detector(
-    checkpoint: Path | None = None, architecture: str | None = None
-) -> torch.nn.Module:
-    """Load the configured checkpoint on the CPU for inference."""
-
-    model = read_checkpoint(checkpoint, architecture).build()
-    model.eval()
-
-    return model
 
 
 class Scorer:
@@ -50,26 +39,21 @@ class Scorer:
             raise RuntimeError("Detector produced a non-finite score")
         return scores.tolist()
 
-    def score(self, path: str | Path) -> float:
+    def score(self, path: Path | BytesIO) -> float:
         """Score one path using the same features as training."""
 
         waveform = self.preprocess.read_mono(path)
         return self.score_features([self.prepare(waveform)])[0]
 
+    def predict(
+        self, audio: Path | BytesIO, filename: str, size: int
+    ) -> dict[str, object]:
+        """Only the app and file predictions use percentages."""
 
-def predict_spoof_score(
-    model: torch.nn.Module, audio_path: str | Path, mode: str = "standard"
-) -> float:
-    """Return one uncalibrated score, keeping the original public helper."""
-
-    return Scorer(model, mode).score(audio_path)
-
-
-def predict_audio(model: torch.nn.Module, audio_path: str | Path) -> None:
-    """Print the prediction for manual terminal-based checks."""
-
-    prob = predict_spoof_score(model, audio_path)
-    if prob >= SPOOF_THRESHOLD:
-        print(f"Result: POSITIVE (spoofed) | Confidence: {prob * 100:.2f}%")
-    else:
-        print(f"Result: NEGATIVE (real) | Confidence: {(1 - prob) * 100:.2f}%")
+        score = self.score(audio)
+        return {
+            "filename": filename,
+            "sizeBytes": size,
+            "manipulated": score >= SPOOF_THRESHOLD,
+            "score": score * 100,
+        }

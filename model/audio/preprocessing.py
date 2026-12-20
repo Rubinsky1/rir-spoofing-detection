@@ -1,5 +1,6 @@
 """Audio features and perturbations shared by training and inference."""
 
+from io import BytesIO
 from pathlib import Path
 
 import numpy as np
@@ -92,7 +93,7 @@ class AudioPreprocessor:
         return log_spec
 
     @staticmethod
-    def read_mono(path: str | Path) -> torch.Tensor:
+    def read_mono(path: str | Path | BytesIO) -> torch.Tensor:
         """Return one audio channel at the sample rate used in training."""
 
         try:
