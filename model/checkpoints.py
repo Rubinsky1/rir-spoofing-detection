@@ -64,6 +64,16 @@ class Checkpoint:
             "training": asdict(self.training) if self.training else None,
         }
 
+    def describe(self) -> dict[str, object]:
+        """Tell readers which settings were actually recorded by training."""
+
+        return {
+            **self.metadata(),
+            "settings_source": "checkpoint"
+            if self.training
+            else "assumed for plain wieghts",
+        }
+
     def apply(self, model: nn.Module) -> None:
         """Check every layer name and shape when copying the weights."""
 

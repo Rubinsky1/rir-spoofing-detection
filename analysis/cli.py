@@ -3,6 +3,7 @@
 import argparse
 import json
 import sys
+from dataclasses import asdict
 from pathlib import Path
 
 from model.architectures import ARCHITECTURES
@@ -47,11 +48,23 @@ def build_parser() -> argparse.ArgumentParser:
         "--csv", type=Path, help="New CSV for per-file scores"
     )
 
+    windows = commands.add_parser(
+        "windows",
+        help="Experiment with four-second windows on a file or test split",
+    )
+    inputs = windows.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("audio", nargs="?", type=Path)
+    inputs.add_argument("--dataset", type=Path, help="Prepared dataset root")
+    windows.add_argument("--limit", type=int, help="Maximum test pairs")
+    windows.add_argument(
+        "--output", type=Path, help="New JSON file (default stdout)"
+    )
+
     inspect = commands.add_parser(
         "inspect", help="Validate the checkpoint and print its settings as JSON"
     )
 
-    for command in (predict, batch, evaluate, inspect):
+    for command in (predict, batch, evaluate, inspect, windows):
         command.add_argument(
             "--architecture",
             choices=ARCHITECTURES,
@@ -78,6 +91,34 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def write_json(data: dict[str, object], output: Path | None) -> None:
+    """Print to stdout or create a new report without overwriting a run."""
+
+    text = json.dumps(data, indent=2, allow_nan=False)
+    if output is None:
+        print(text)
+    else:
+        with output.open("x", encoding="utf-8") as file:
+            print(text, file=file)
+
+
+def run_windows(args: argparse.Namespace) -> None:
+    """Use one checkpoint for the entire recording or dataset."""
+
+    from analysis.tasks.window_report import compare_windows
+    from analysis.tasks.windows import score_windows
+    from model.checkpoints import read_checkpoint
+    from model.inference import Scorer
+
+    checkpoint = read_checkpoint(args.checkpoint, args.architecture)
+    scorer = Scorer(checkpoint.build())
+    if args.dataset is None:
+        result = asdict(score_windows(scorer, args.audio))
+    else:
+        result = compare_windows(scorer, args.dataset, args.limit)
+    write_json({"checkpoint": checkpoint.describe(), **result}, args.output)
+
+
 def run(args: argparse.Namespace) -> int:
     """Load only the selected task. Adding a room response needs no detector."""
 
@@ -85,6 +126,10 @@ def run(args: argparse.Namespace) -> int:
         from analysis.tasks.apply_rir import manipulate
 
         manipulate(args.audio, args.output, args.voices_dir)
+        return 0
+
+    if args.command == "windows":
+        run_windows(args)
         return 0
 
     if args.command == "inspect":
@@ -130,12 +175,18 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "batch" and bool(args.files) == args.stdin:
         parser.error("Provide either audio paths or --stdin")
-    if args.command == "evaluate":
+    if (
+        args.command == "windows"
+        and args.dataset is None
+        and args.limit is not None
+    ):
+        parser.error("--limit requires --dataset")
+    if args.command in ("evaluate", "windows"):
         if args.limit is not None and args.limit < 1:
             parser.error("--limit must be positive")
         if args.csv is not None and args.csv.exists():
             parser.error(f"CSV already exists: {args.csv}")
-    if args.command == "apply-rir" and args.output.exists():
+    if args.command in ("apply-rir", "windows") and args.output.exists():
         parser.error(f"Output already exists: {args.output}")
 
     try:
