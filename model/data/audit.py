@@ -3,15 +3,8 @@
 from collections.abc import Mapping
 from pathlib import Path
 
-from model.data.dataset import (
-    RIRSpoofDataset,
-    speaker_split_indices,
-    validate_test_split,
-)
-from model.data.layout import DatasetSplit, PairRow
-from model.data.splits import validation_speakers
-
-COLUMNS = ("pair_id", "speaker", "source", "room", "mic")
+from model.data.layout import PHYSICAL, PairRow
+from model.data.splits import load_splits
 
 
 def groups(rows: list[PairRow]) -> dict[str, set[tuple[str, ...]]]:
@@ -32,14 +25,9 @@ def groups(rows: list[PairRow]) -> dict[str, set[tuple[str, ...]]]:
 def audit_dataset(root: Path) -> Mapping[str, object]:
     """Run the training split checks and count the groups behind the WAVs."""
 
-    train = DatasetSplit(root, "train")
-    test = DatasetSplit(root, "test")
-    if not train.metadata.exists():
-        test_rows = test.read_pairs(
-            "pair_id", "speaker", "source", "comparison"
-        )
-        # External pairs make no claim about the detector's training data.
-        validate_test_split([], test)
+    splits = load_splits(root)
+    if "train" not in splits:
+        test_rows = splits["test"]
         summary = {key: len(ids) for key, ids in groups(test_rows).items()}
         summary["pairs"] = len(test_rows)
         summary["known_rirs"] = len(
@@ -50,23 +38,10 @@ def audit_dataset(root: Path) -> Mapping[str, object]:
         )
         return {
             "test_only": True,
-            "comparison": test_rows[0]["comparison"],
+            "comparison": test_rows[0].get("comparison", PHYSICAL),
             "test": summary,
         }
 
-    rows = train.read_pairs(*COLUMNS)
-    test_rows = test.read_pairs(*COLUMNS)
-
-    # Reuse the checks for filenames, speaker overlap and noise partitions.
-    speaker_split_indices(RIRSpoofDataset(train), rows)
-    validate_test_split(rows, test)
-
-    held_out = validation_speakers(row["speaker"] for row in rows)
-    splits = {
-        "train": [row for row in rows if row["speaker"] not in held_out],
-        "validation": [row for row in rows if row["speaker"] in held_out],
-        "test": test_rows,
-    }
     report: dict[str, dict[str, int]] = {}
     counts = {name: groups(pairs) for name, pairs in splits.items()}
     for name, pairs in splits.items():

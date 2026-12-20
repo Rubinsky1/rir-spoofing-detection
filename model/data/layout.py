@@ -1,6 +1,7 @@
 """The files shared by dataset preparation, training and evaluation."""
 
 import csv
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -49,10 +50,26 @@ class DatasetSplit:
             self.spoofed / f"spoof_{index:05d}.wav",
         )
 
+    def write_pairs(self, rows: Sequence[Mapping[str, object]]) -> None:
+        """Use the same metadata format for each preparation method."""
+
+        with self.metadata.open("x", newline="", encoding="utf-8") as file:
+            writer = csv.DictWriter(file, fieldnames=rows[0].keys())
+            writer.writeheader()
+            writer.writerows(rows)
+        print(f"{self.name}: {len(rows)} pairs", flush=True)
+
     def read_pairs(self, *extra_columns: str) -> list[PairRow]:
         """Read matched filenames and any fields needed by the caller."""
 
-        required = {"real_file", "spoofed_file", *extra_columns}
+        required = {
+            "pair_id",
+            "source",
+            "speaker",
+            "real_file",
+            "spoofed_file",
+            *extra_columns,
+        }
         with self.metadata.open(newline="", encoding="utf-8-sig") as file:
             reader = csv.DictReader(file)
             missing = required.difference(reader.fieldnames or [])
@@ -60,6 +77,10 @@ class DatasetSplit:
                 raise ValueError(
                     f"{self.metadata} missing columns: {sorted(missing)}"
                 )
+            if len(set(reader.fieldnames or [])) != len(
+                reader.fieldnames or []
+            ):
+                raise ValueError(f"Duplicate columns in {self.metadata}")
             rows = list(reader)
 
         if not rows:
@@ -69,9 +90,18 @@ class DatasetSplit:
         if len(comparisons) != 1 or not comparisons <= {PHYSICAL, CLEAN}:
             raise ValueError(f"Unknown or mixed comparisons in {self.metadata}")
 
+        self.check_rows(rows, required)
+        self.check_files(rows)
+        return rows
+
+    def check_rows(self, rows: list[PairRow], required: set[str]) -> None:
+        """Pair IDs must be unique and filenames must stay in the split."""
+
         seen: set[str] = set()
         for line, row in enumerate(rows, start=2):
-            if any(not (row[key] or "").strip() for key in required):
+            if None in row or any(
+                not (row[key] or "").strip() for key in required
+            ):
                 raise ValueError(
                     f"Incomplete pair in {self.metadata} at line {line}"
                 )
@@ -84,12 +114,25 @@ class DatasetSplit:
                         f"Invalid WAV name in {field} at line {line}"
                     )
 
-            if "pair_id" in row:
-                key = (row["pair_id"] or "").strip()
-                if not key or key in seen:
-                    raise ValueError(
-                        f"Missing or duplicate pair_id at line {line}"
-                    )
-                seen.add(key)
+            key = row["pair_id"].strip()
+            if key in seen:
+                raise ValueError(f"Duplicate pair_id at line {line}")
+            seen.add(key)
 
-        return rows
+    def check_files(self, rows: list[PairRow]) -> None:
+        """Each class must contain exactly the WAV files listed in the CSV."""
+
+        for folder, column in (
+            (self.real, "real_file"),
+            (self.spoofed, "spoofed_file"),
+        ):
+            listed = [row[column] for row in rows]
+            actual = {
+                p.name
+                for p in folder.glob("*.wav")
+                if not p.name.startswith(".") and p.is_file()
+            }
+            if len(listed) != len(actual) or set(listed) != actual:
+                raise ValueError(
+                    f"WAVs in {folder} do not match {self.metadata}"
+                )
