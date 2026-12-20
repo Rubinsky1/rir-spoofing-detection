@@ -16,7 +16,7 @@ Open <http://127.0.0.1:3001>. Upload a WAV or record, then choose **Analyse**. T
 
 ## Train a detector
 
-For the CUDA 12.6 build, use `uv sync --locked --extra cu126` in place of the CPU setup. Training needs no Node.js.
+For an NVIDIA GPU on Linux or Windows (x86-64), replace the CPU setup with `uv sync --locked --extra cu132` (CUDA 13.2) or `uv sync --locked --extra cu126` (CUDA 12.6). Training needs no Node.js.
 
 ```sh
 uv run --no-sync rir.py prepare voices --download --limit 20 --name pilot
