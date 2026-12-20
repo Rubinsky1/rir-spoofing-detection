@@ -6,7 +6,7 @@ from typing import TypedDict
 from torch import nn
 
 from model.config import SPOOF_THRESHOLD
-from model.inference import predict_spoof_score
+from model.inference import Scorer
 
 
 class Prediction(TypedDict):
@@ -21,7 +21,13 @@ class Prediction(TypedDict):
 def analyse(model: nn.Module, path: Path) -> Prediction:
     """Return the file metadata, spoof score and binary prediction."""
 
-    score = predict_spoof_score(model, path)
+    return predict_file(Scorer(model), path)
+
+
+def predict_file(scorer: Scorer, path: Path) -> Prediction:
+    """Use a shared scorer for single-file and batch predictions."""
+
+    score = scorer.score(path)
 
     return {
         "filename": path.name,

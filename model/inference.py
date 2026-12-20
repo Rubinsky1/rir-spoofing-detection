@@ -1,6 +1,5 @@
 """Load a trained detector and score individual recordings."""
 
-import math
 from pathlib import Path
 
 import torch
@@ -22,28 +21,44 @@ def load_detector(
     return model
 
 
+class Scorer:
+    """Reuse the loaded network and mel filters for one evaluation condition."""
+
+    def __init__(self, model: torch.nn.Module, mode: str = "standard") -> None:
+        """Keep inference on the device where the model already lives."""
+
+        self.model = model.eval()
+        self.device = next(model.parameters()).device
+        self.preprocess = AudioPreprocessor(mode)
+
+    @torch.inference_mode()
+    def score_features(self, features: list[torch.Tensor]) -> list[float]:
+        """Stack one or more clips and return their unrounded spoof scores."""
+
+        batch = torch.stack(features)
+        if (
+            not torch.isfinite(batch).all()
+            or (batch.flatten(1).std(dim=1) == 0).any()
+        ):
+            raise InvalidAudioError("Audio has no usable spectral variation")
+
+        scores = torch.sigmoid(self.model(batch.to(self.device)))
+        if not torch.isfinite(scores).all():
+            raise RuntimeError("Detector produced a non-finite score")
+        return scores.tolist()
+
+    def score(self, path: str | Path) -> float:
+        """Score one path using the same features as training."""
+
+        return self.score_features([self.preprocess(path)])[0]
+
+
 def predict_spoof_score(
     model: torch.nn.Module, audio_path: str | Path, mode: str = "standard"
 ) -> float:
-    """Return a score between zero and one. It is not calibrated."""
+    """Return one uncalibrated score, keeping the original public helper."""
 
-    model.eval()
-    model_device = next(model.parameters()).device
-
-    # Inference does not need gradients or optimizer state.
-    with torch.inference_mode():
-        spec = AudioPreprocessor(mode)(audio_path)
-        if not torch.isfinite(spec).all() or spec.std().item() == 0:
-            raise InvalidAudioError("Audio has no usable spectral variation")
-
-        # Add a batch dimension for the single example.
-        logit = model(spec.unsqueeze(0).to(model_device))
-        score = torch.sigmoid(logit).item()
-
-    if not math.isfinite(score):
-        raise RuntimeError("Detector produced a non-finite score")
-
-    return score
+    return Scorer(model, mode).score(audio_path)
 
 
 def predict_audio(model: torch.nn.Module, audio_path: str | Path) -> None:

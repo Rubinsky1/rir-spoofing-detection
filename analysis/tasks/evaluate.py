@@ -8,7 +8,7 @@ from torch import nn
 
 from model.config import SPOOF_THRESHOLD
 from model.data.layout import CLEAN, DatasetSplit, PairRow
-from model.inference import predict_spoof_score
+from model.inference import Scorer
 
 
 @dataclass
@@ -68,12 +68,13 @@ def evaluate_pairs(
     if not pairs:
         raise ValueError("No matched pairs found")
 
+    scorer = Scorer(model, mode)
     result = Evaluation()
     for pair in pairs:
         real = source.real / pair["real_file"]
         spoofed = source.spoofed / pair["spoofed_file"]
-        real_score = predict_spoof_score(model, real, mode)
-        spoof_score = predict_spoof_score(model, spoofed, mode)
+        real_score = scorer.score(real)
+        spoof_score = scorer.score(spoofed)
 
         result.real_correct += real_score < SPOOF_THRESHOLD
         result.spoofed_correct += spoof_score >= SPOOF_THRESHOLD
