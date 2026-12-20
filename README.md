@@ -49,6 +49,8 @@ uv run --no-sync python -m analysis predict recording.wav
 
 `python -m model` prepares data and trains detectors. `python -m analysis` works with recordings and saved weights. For options, add `--help` to either command or a subcommand.
 
+To score several files with one model, run `uv run --no-sync python -m analysis batch a.wav b.wav`. Each input gets a JSON line in order. A bad recording gets an error line, the rest still run, and the command exits with a nonzero status.
+
 ### Checkpoints
 
 Run `uv run --no-sync python -m analysis inspect` to check the selected weights. Add `--checkpoint path/to/model.pth` to inspect another file.
@@ -101,6 +103,8 @@ Prefer an available [student workstation](https://rel.liacs.nl/LLW). Use [REL co
 - `backend/server.js` starts the API. In `backend/src/`, `routes.js` handles requests and `audio.js` manages temporary files. `python.js` runs `python -m analysis predict` or `python -m analysis apply-rir`.
 - `frontend/src/App.jsx` connects the active session to the player, recorder and results. Look in `audio/` for recording and waveform code, `sessions/` for the queue and CSV export, and `api/` for uploads.
 - `shared/audioApi.mjs` defines the routes, the 100 MiB upload limit and the prediction fields used on both sides.
+
+For faster repeat predictions, set `RIR_REUSE_MODEL=1` in the root `.env` and restart the backend. The backend then queues prediction requests across tabs and keeps a single Python process for up to 60 seconds of inactivity. Restart the backend after replacing weights. Leave this setting out to launch a fresh process for every prediction. Extra reverb always runs separately.
 
 Each browser tab sends one prediction at a time across its sessions. Removing a waiting file skips its upload. A prediction already running on the server finishes in the background.
 
