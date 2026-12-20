@@ -26,7 +26,7 @@ class PooledMLP(nn.Module):
         self.class_head = nn.Linear(HIDDEN_SIZE, 1)
 
     def summarize(self, features: Tensor) -> Tensor:
-        """Average four intervals per band, keeping teh batch dimension."""
+        """Average four intervals per band, keeping the batch dimension."""
 
         return self.pool(features).flatten(1)
 

@@ -1,140 +1,106 @@
-"""Train the RIR spoofing detector and evaluate the best checkpoint."""
+"""Fit the detector and keep the epoch with the best validation result."""
 
+from copy import deepcopy
 from pathlib import Path
 
 import torch
-import torch.nn as nn
-import torch.optim as optim
-from torch.utils.data import DataLoader, Subset
+from torch import nn
+from torch.optim import Adam
+from torch.utils.data import DataLoader
 
-from model.architectures import DEFAULT_ARCHITECTURE, build_detector
+from model import storage
+from model.architectures import build_detector
 from model.architectures.adversarial import AuxiliaryDiscriminator
-from model.architectures.pooled import PooledMLP
-from model.checkpoints import (
-    TrainingInfo,
-    load_weights,
-    read_checkpoint,
-    save_checkpoint,
-)
-from model.config import EPOCHS, EVALUATION_MODES, MODEL_DIR, TRAINING_SEED
-from model.data.dataset import (
-    RIRSpoofDataset,
-    speaker_split_indices,
-    validate_test_split,
-)
+from model.checkpoints import Checkpoint, TrainingInfo, read_checkpoint
+from model.config import EVALUATION_MODES
+from model.data.dataset import RIRSpoofDataset
 from model.data.layout import DatasetSplit
+from model.data.splits import load_splits
 from model.training.adversarial import AdversarialTrainer
 from model.training.epochs import Loader, evaluate, train_epoch
 
 BATCH_SIZE = 16
-device = torch.accelerator.current_accelerator(
-    check_available=True
-) or torch.device("cpu")
 
 
-def make_loaders(
-    train: DatasetSplit, test: DatasetSplit, seed: int = TRAINING_SEED
-) -> tuple[Loader, dict[str, Loader]]:
-    """Reuse the same held-out speakers for all validation conditions."""
+def make_loaders(root: Path, seed: int) -> tuple[Loader, dict[str, Loader]]:
+    """The same speakers stay in validation under all three conditions."""
 
-    rows = train.read_pairs("speaker")
-    train_set = RIRSpoofDataset(train, mode="augment")
-    train_indices, val_indices = speaker_split_indices(train_set, rows)
-    validate_test_split(rows, test)
+    splits = load_splits(root)
+    if "train" not in splits:
+        raise ValueError("This dataset only contains test pairs")
 
-    val_loaders = {
-        mode: DataLoader(
-            Subset(RIRSpoofDataset(train, mode=mode), val_indices),
-            batch_size=BATCH_SIZE,
-            shuffle=False,
-        )
-        for mode in EVALUATION_MODES
-    }
-
+    source = DatasetSplit(root, "train")
+    train = RIRSpoofDataset(source, splits["train"], "augment")
+    validation = splits["validation"]
     print(
-        f"Training: {len(train_indices)} wavs; "
-        f"validation: {len(val_indices)} wavs"
-        f" per condition (device: {device})"
+        f"Training on {len(train)} clips, validating on {2 * len(validation)}"
     )
 
-    # Larger networks draw more random numbers during initialization.
-    # A separate generator keeps the example order independent of that draw.
-    train_loader = DataLoader(
-        Subset(train_set, train_indices),
+    # A separate generator keeps the example order independent of the model.
+    loader = DataLoader(
+        train,
         batch_size=BATCH_SIZE,
         shuffle=True,
         generator=torch.Generator().manual_seed(seed),
     )
-
-    return train_loader, val_loaders
+    val_loaders = {
+        mode: DataLoader(
+            RIRSpoofDataset(source, validation, mode), batch_size=BATCH_SIZE
+        )
+        for mode in EVALUATION_MODES
+    }
+    return loader, val_loaders
 
 
 def train_model(
-    dataset_dir: Path,
-    epochs: int = EPOCHS,
-    output: Path = MODEL_DIR / "rir_spoof_detector_robust.pth",
-    initial_weights: Path | None = None,
-    architecture: str | None = None,
-    seed: int = TRAINING_SEED,
-    validation_only: bool = False,
-) -> nn.Module:
-    """
-    Train a detector, optionally leaving test audio for a later comparison.
-    """
+    dataset: str,
+    name: str,
+    architecture: str | None,
+    epochs: int,
+    seed: int,
+    initial: str | None,
+) -> None:
+    """Select weights on validation speakers. Test audio stays in evaluate."""
 
-    if epochs < 1:
-        raise ValueError("epochs must be at least 1")
-
-    if not 0 <= seed < 2**63:
-        raise ValueError("Use a non-negative seed smaller than 2**63")
-
-    output = Path(output)
-    if output.exists():
-        raise FileExistsError(f"Checkpoint already exists: {output}")
-    output.parent.mkdir(parents=True, exist_ok=True)
-
+    output = storage.new_output(storage.checkpoint(name))
+    train_loader, val_loaders = make_loaders(storage.dataset(dataset), seed)
+    device = torch.accelerator.current_accelerator(
+        check_available=True
+    ) or torch.device("cpu")
     torch.manual_seed(seed)
-    if initial_weights is None:
-        architecture = architecture or DEFAULT_ARCHITECTURE
+    if initial is None:
+        architecture = architecture or "cnn"
         model = build_detector(architecture)
     else:
-        print(
-            "Initial checkpoint provenance may affect the independence "
-            "of the test results."
-        )
-        checkpoint = read_checkpoint(initial_weights, architecture)
+        checkpoint = read_checkpoint(initial)
+        if architecture and architecture != checkpoint.architecture:
+            raise ValueError(f"{initial} uses {checkpoint.architecture}")
         architecture = checkpoint.architecture
         model = checkpoint.build()
+        print(
+            "Check whether the starting checkpoint has seen your test speakers."
+        )
+
+    print(f"{architecture} on {device}, seed {seed}")
     model.to(device)
-
-    train = DatasetSplit(dataset_dir, "train")
-    test = DatasetSplit(dataset_dir, "test")
-    train_loader, val_loaders = make_loaders(train, test, seed)
-    print(f"Architecture: {architecture} | Training seed: {seed}")
-
+    optimizer = Adam(model.parameters(), lr=1e-3, weight_decay=1e-4)
     criterion = nn.BCEWithLogitsLoss()
-    optimizer = optim.Adam(model.parameters(), lr=1e-3, weight_decay=1e-4)
-
     adversary = None
     if isinstance(model, AuxiliaryDiscriminator):
         adversary = AdversarialTrainer(model, seed)
-    if isinstance(model, PooledMLP):
-        # Both MLP runs should see the same crops after model initialization.
-        torch.manual_seed(seed)
 
+    # Keep the first random crop independent of how many weights we initialized.
+    torch.manual_seed(seed)
+    best = None
     best_acc = -1.0
-
-    for epoch in range(epochs):
-        train_loss = train_epoch(
-            model, train_loader, criterion, optimizer, adversary
-        )
-
+    for epoch in range(1, epochs + 1):
+        loss = train_epoch(model, train_loader, criterion, optimizer, adversary)
         results = {
             mode: evaluate(model, loader)
             for mode, loader in val_loaders.items()
         }
-        # Each mode contributes two accuracies, one for each class.
-        val_acc = sum(sum(scores) for scores in results.values()) / (
+        # Give each class and each recording condition equal weight.
+        accuracy = sum(sum(pair) for pair in results.values()) / (
             2 * len(results)
         )
         detail = " | ".join(
@@ -142,36 +108,23 @@ def train_model(
             for mode, (real, spoof) in results.items()
         )
         print(
-            f"Epoch {epoch + 1:02d}/{epochs}"
-            f" | Loss: {train_loss / len(train_loader):.4f}"
-            f" | Validation: {detail}",
+            f"Epoch {epoch}/{epochs}"
+            f" | Loss {loss / len(train_loader):.4f}"
+            f" | {detail}",
             flush=True,
         )
 
-        if val_acc > best_acc:
-            best_acc = val_acc
+        if accuracy > best_acc:
+            best_acc = accuracy
             training = TrainingInfo(
-                best_epoch=epoch + 1,
-                validation_balanced_accuracy=val_acc,
-                seed=seed,
-                initialized_from_checkpoint=initial_weights is not None,
+                epoch, accuracy, seed, initial is not None, dataset
             )
-            save_checkpoint(output, model, architecture, training)
+            # state_dict alone shares the tensors that later epochs update.
+            best = Checkpoint(
+                architecture, deepcopy(model.state_dict()), training
+            )
 
-    # The best validation score may have come from an earlier epoch.
-    load_weights(model, output)
-    print(
-        f"Best validation balanced accuracy: {best_acc:.2%}. Saved to {output}"
-    )
-
-    if validation_only:
-        print("Skipped test scoring.")
-        return model
-
-    for mode in EVALUATION_MODES:
-        test_set = RIRSpoofDataset(test, mode=mode)
-        test_loader = DataLoader(test_set, batch_size=BATCH_SIZE, shuffle=False)
-        real, spoof = evaluate(model, test_loader)
-        print(f"Test {mode}: real {real:.1%}, spoof {spoof:.1%}", flush=True)
-
-    return model
+    if best is None:
+        raise ValueError("At least one training epoch is required")
+    best.save(output)
+    print(f"Best validation balanced accuracy: {best_acc:.2%}. Saved {output}")
