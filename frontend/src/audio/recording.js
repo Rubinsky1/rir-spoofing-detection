@@ -1,4 +1,5 @@
-import { MAX_UPLOAD_BYTES } from "../../../shared/audioApi.mjs";
+import captureUrl from "./capture.js?url&no-inline";
+import { MAX_UPLOAD_BYTES } from "../api/contract.js";
 import { encodeWav, WAV_HEADER_BYTES } from "./wav.js";
 
 /**
@@ -10,7 +11,7 @@ import { encodeWav, WAV_HEADER_BYTES } from "./wav.js";
  * @property {boolean} manipulateRir
  * @property {AudioContext} [context]
  * @property {MediaStreamAudioSourceNode} [source]
- * @property {ScriptProcessorNode} [processor]
+ * @property {AudioWorkletNode} [processor]
  */
 
 /**
@@ -19,7 +20,7 @@ import { encodeWav, WAV_HEADER_BYTES } from "./wav.js";
  */
 export async function releaseRecording(recording) {
   if (recording.processor) {
-    recording.processor.onaudioprocess = null;
+    recording.processor.port.close();
     recording.processor.disconnect();
   }
   recording.source?.disconnect();
@@ -35,7 +36,7 @@ export async function releaseRecording(recording) {
  * @param {Recording} recording
  * @param {(message: string) => void} onInterrupted
  */
-export function connectRecording(recording, onInterrupted) {
+export async function connectRecording(recording, onInterrupted) {
   recording.stream.getAudioTracks()[0].addEventListener(
     "ended",
     () => {
@@ -44,31 +45,33 @@ export function connectRecording(recording, onInterrupted) {
     { once: true },
   );
 
-  recording.context = new AudioContext();
-  recording.source = recording.context.createMediaStreamSource(
-    recording.stream,
-  );
+  const context = new AudioContext();
+  recording.context = context;
+  await context.audioWorklet.addModule(captureUrl);
+  // A session switch can close the microphone while the module loads.
+  if (context.state === "closed") return;
 
-  // Capture PCM directly to avoid browser-specific encoded recording formats.
-  recording.processor = recording.context.createScriptProcessor(4096, 1, 1);
-  recording.processor.onaudioprocess = (event) => {
-    // Stop at the upload limit instead of keeping an unbounded list of samples.
-    const channel = event.inputBuffer.getChannelData(0);
-    if (
-      WAV_HEADER_BYTES + (recording.length + channel.length) * 2 >
-      MAX_UPLOAD_BYTES
-    ) {
-      onInterrupted("The recording exceeds 100 MB.");
+  const source = context.createMediaStreamSource(recording.stream);
+  const processor = new AudioWorkletNode(context, "capture", {
+    channelCount: 1,
+    channelCountMode: "explicit",
+    numberOfOutputs: 0,
+  });
+  recording.source = source;
+  recording.processor = processor;
+  processor.onprocessorerror = () =>
+    onInterrupted("Microphone capture failed.");
+  processor.port.onmessage = ({ data: samples }) => {
+    const length = recording.length + samples.length;
+    if (WAV_HEADER_BYTES + length * 2 > MAX_UPLOAD_BYTES) {
+      onInterrupted("The recording exceeds 100 MiB.");
       return;
     }
-    const samples = new Float32Array(channel);
     recording.chunks.push(samples);
-    recording.length += samples.length;
+    recording.length = length;
   };
-
-  recording.source.connect(recording.processor);
-  recording.processor.connect(recording.context.destination);
-  return recording.context;
+  source.connect(processor);
+  await context.resume();
 }
 
 /**
@@ -79,7 +82,7 @@ export function recordingToWav(recording) {
   if (!recording.context || !recording.length)
     throw new Error("The recording contains no audio.");
   if (WAV_HEADER_BYTES + recording.length * 2 > MAX_UPLOAD_BYTES) {
-    throw new Error("The recording exceeds 100 MB.");
+    throw new Error("The recording exceeds 100 MiB.");
   }
 
   return encodeWav(recording.chunks, recording.context.sampleRate);

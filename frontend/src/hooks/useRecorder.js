@@ -44,7 +44,11 @@ export function useRecorder(onFile) {
    */
   async function start(manipulateRir) {
     setError("");
-    if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext) {
+    if (
+      !navigator.mediaDevices?.getUserMedia ||
+      !window.AudioWorkletNode ||
+      !window.AudioContext
+    ) {
       setError(
         "Recording is unavailable. Use a supported browser on localhost or HTTPS",
       );
@@ -65,7 +69,7 @@ export function useRecorder(onFile) {
       }
 
       recordingRef.current = recording;
-      const context = connectRecording(recording, (message) => {
+      await connectRecording(recording, (message) => {
         if (recordingRef.current !== recording) return;
         recordingRef.current = null;
         discard(recording);
@@ -73,7 +77,6 @@ export function useRecorder(onFile) {
         setStatus("idle");
       });
 
-      await context.resume();
       if (recordingRef.current === recording) setStatus("recording");
     } catch (error) {
       if (!mounted.current || (recording && recordingRef.current !== recording))
