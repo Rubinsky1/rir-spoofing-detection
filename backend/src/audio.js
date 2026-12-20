@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { isPrediction } from "../../shared/audioApi.mjs";
-import { runAnalysis } from "./python.js";
+import { predictFile, runAnalysis } from "./python.js";
 
 /**
  * Give each upload a private directory. Read all results before deleting it.
@@ -36,8 +36,7 @@ export async function analyse(buffer, filename) {
     const file = path.join(directory, `upload${extension}`);
     await fs.writeFile(file, buffer);
 
-    const stdout = await runAnalysis("predict", file);
-    const result = JSON.parse(stdout);
+    const result = await predictFile(file);
     if (!isPrediction(result))
       throw new Error("Invalid prediction from Python.");
 

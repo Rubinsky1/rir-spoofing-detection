@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { PYTHON, PYTHON_TIMEOUT_MS, ROOT_DIR } from "./config.js";
+import { predictWithWorker } from "./predictionWorker.js";
 
 const execute = promisify(execFile);
 
@@ -17,4 +18,14 @@ export async function runAnalysis(command, ...paths) {
   );
 
   return stdout;
+}
+
+/**
+ * Start a fresh interpreter by default. Reuse is optional for longer queues.
+ * @param {string} file
+ */
+export async function predictFile(file) {
+  if (process.env.RIR_REUSE_MODEL === "1") return predictWithWorker(file);
+  const stdout = await runAnalysis("predict", file);
+  return JSON.parse(stdout);
 }
