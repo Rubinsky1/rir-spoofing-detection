@@ -51,6 +51,8 @@ uv run --no-sync python -m analysis predict recording.wav
 
 To score several files with one model, run `uv run --no-sync python -m analysis batch a.wav b.wav`. Each input gets a JSON line in order. A bad recording gets an error line, the rest still run, and the command exits with a nonzero status.
 
+For longer files, [compare four-second windows offline](docs/windows.md). The app still uses the first window.
+
 ### Checkpoints
 
 Run `uv run --no-sync python -m analysis inspect` to check the selected weights. Add `--checkpoint path/to/model.pth` to inspect another file.
