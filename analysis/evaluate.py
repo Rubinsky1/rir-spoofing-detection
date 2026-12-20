@@ -4,10 +4,10 @@ import csv
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from torch import nn
-
-from model.config import SPOOF_THRESHOLD
-from model.data.layout import CLEAN, DatasetSplit, PairRow
+from model import storage
+from model.checkpoints import read_checkpoint
+from model.config import EVALUATION_MODES, SPOOF_THRESHOLD
+from model.data.layout import CLEAN, DatasetSplit
 from model.inference import Scorer
 
 
@@ -32,7 +32,7 @@ class Evaluation:
                 f"{self.spoofed_correct}/{pairs}"
             )
             print(f"Convolved scored higher: {self.ordered}/{pairs}")
-            print("This comparison has not matched physical room capture.")
+            print("There is no matched physical room recording.")
             return
 
         accuracy = (self.real_correct + self.spoofed_correct) / len(self.rows)
@@ -60,16 +60,23 @@ class Evaluation:
             writer.writerows(self.rows)
 
 
-def evaluate_pairs(
-    model: nn.Module, source: DatasetSplit, pairs: list[PairRow], mode: str
-) -> Evaluation:
-    """Score both recordings of each pair in the order given by the CSV."""
+def evaluate_dataset(
+    scorer: Scorer,
+    dataset: Path,
+    limit: int | None,
+    csv_path: Path | None,
+    checkpoint: str,
+) -> None:
+    """Score each test pair in CSV order under one recording condition."""
 
-    if not pairs:
-        raise ValueError("No matched pairs found")
-
-    scorer = Scorer(model, mode)
+    source = DatasetSplit(dataset, "test")
+    pairs = source.read_pairs()[:limit]
     result = Evaluation()
+    low, high = (
+        ("clean", "convolved")
+        if pairs[0].get("comparison") == CLEAN
+        else ("real", "spoofed")
+    )
     for pair in pairs:
         real = source.real / pair["real_file"]
         spoofed = source.spoofed / pair["spoofed_file"]
@@ -81,11 +88,6 @@ def evaluate_pairs(
         # A spoof can score higher even when both pass the threshold.
         result.ordered += spoof_score > real_score
 
-        low, high = (
-            ("clean", "convolved")
-            if pair.get("comparison") == CLEAN
-            else ("real", "spoofed")
-        )
         for path, score, label in (
             (real, real_score, low),
             (spoofed, spoof_score, high),
@@ -93,31 +95,47 @@ def evaluate_pairs(
             result.rows.append(
                 {
                     "pair_id": pair["pair_id"],
-                    "file": str(path),
+                    "file": path.relative_to(dataset).as_posix(),
+                    "dataset": dataset.name,
+                    "checkpoint": checkpoint,
+                    "source": pair["source"],
                     "actual": label,
                     "prediction": high if score >= SPOOF_THRESHOLD else low,
                     "spoof_score": score,
-                    "mode": mode,
+                    "mode": scorer.preprocess.mode,
                 }
             )
 
-    return result
-
-
-def evaluate_dataset(
-    model: nn.Module,
-    dataset: Path,
-    split: str = "test",
-    mode: str = "standard",
-    limit: int | None = None,
-    csv_path: Path | None = None,
-) -> None:
-    """Score the selected pairs and optionally export each file's result."""
-
-    source = DatasetSplit(dataset, split)
-    pairs = source.read_pairs("pair_id")[:limit]
-
-    result = evaluate_pairs(model, source, pairs, mode)
     result.print_summary()
     if csv_path is not None:
         result.save_csv(csv_path)
+
+
+def evaluate_modes(
+    dataset: str,
+    checkpoint: str,
+    mode: str,
+    limit: int | None,
+    save: str | None,
+) -> None:
+    """Load once and check report names before starting a long comparison."""
+
+    root = storage.dataset(dataset)
+    model = read_checkpoint(checkpoint).build()
+    modes = EVALUATION_MODES if mode == "all" else (mode,)
+    reports = {}
+    if save is not None:
+        for condition in modes:
+            suffix = f"-{condition}" if mode == "all" else ""
+            reports[condition] = storage.report(
+                storage.name(save) + suffix, "csv"
+            )
+    for condition in modes:
+        print(f"{dataset} / {checkpoint} / {condition}")
+        evaluate_dataset(
+            Scorer(model, condition),
+            root,
+            limit,
+            reports.get(condition),
+            checkpoint,
+        )

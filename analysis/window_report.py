@@ -4,7 +4,9 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from time import perf_counter
 
-from analysis.tasks.windows import score_windows
+from analysis.windows import score_windows
+from model import storage
+from model.checkpoints import read_checkpoint
 from model.data.layout import CLEAN, DatasetSplit
 from model.inference import Scorer
 
@@ -38,6 +40,7 @@ class Counts:
         """Keep threshold decisions separate from physical recording errors."""
 
         return {
+            "correct": self.correct,
             "clean_at_or_above_threshold": self.false_alarms,
             "convolved_below_threshold": self.misses,
             "undecided_clean": self.undecided_real,
@@ -51,7 +54,7 @@ def compare_windows(
     """Pair-level details allow a review of ties, silence and partial tails."""
 
     split = DatasetSplit(dataset, "test")
-    pairs = split.read_pairs("pair_id")[:limit]
+    pairs = split.read_pairs()[:limit]
     counts = {method: Counts() for method in ("first", "mean", "majority")}
     recordings = []
     diagnostic = pairs[0].get("comparison") == CLEAN
@@ -98,4 +101,24 @@ def compare_windows(
         "pairs": len(pairs),
         "methods": {method: asdict(value) for method, value in counts.items()},
         "recordings": recordings,
+    }
+
+
+def window_report(
+    checkpoint: str, audio: Path | None, dataset: str | None, limit: int | None
+) -> dict[str, object]:
+    """Describe the exact model used to compare one file or a test split."""
+
+    weights = read_checkpoint(checkpoint)
+    scorer = Scorer(weights.build())
+    if dataset is not None:
+        result = compare_windows(scorer, storage.dataset(dataset), limit)
+    else:
+        assert audio is not None
+        result = asdict(score_windows(scorer, audio))
+    return {
+        "name": checkpoint,
+        "checkpoint": weights.describe(),
+        "input": dataset or str(audio),
+        **result,
     }
