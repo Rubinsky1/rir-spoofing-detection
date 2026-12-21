@@ -48,19 +48,39 @@ We compared consecutive four-second windows on the standard test audio. The mean
 
 All percentages use 12,800 recordings as the denominator. Ties give no decision and count towards the denominator only. Averaging reduced temporal CNN false alarms from 539 to 385 and missed spoofs from 674 to 492. It hurt the CNN slightly. We first explored windowing on a subset of this test set, so the full comparison needs independent confirmation.
 
-## Reproduce the main results
+## Repeat the evaluation
 
-After [setup](README.md), run these commands from a fresh checkout. Preparing VOiCES downloads the full 27.5 GiB archive unless the devkit is already present. Skip preparation and augmentation if `full-noise` already exists.
+For tables only, run `uv run --no-sync rir.py report` after [setup](README.md). This reads our saved summary.
+
+To score the audio again with the six included checkpoints, use Bash or Git Bash. Preparing VOiCES downloads 27.5 GiB unless the devkit is already present. Skip the first two commands if you already have `full-noise`.
 
 ```sh
 uv run --no-sync rir.py prepare voices --download --name full --seed 42
 uv run --no-sync rir.py augment full --seed 42
-uv run --no-sync rir.py audit full-noise
-uv run --no-sync rir.py evaluate full-noise -c temporal-cnn-42 --mode all --save temporal-test
-uv run --no-sync rir.py windows --dataset full-noise -c temporal-cnn-42 --save temporal-windows
 ```
 
-The window report in `data/reports/temporal-windows.json` stores correct counts under `methods`. Divide each by twice the pair count. Use fresh output names on repeat runs.
+Run the following once with fresh output names. The pilot and the 200-pair window comparison cannot supply the full results.
+
+```bash
+(
+  set -e
+
+  uv run --no-sync rir.py audit full-noise --save full-noise-audit
+
+  for run in temporal-cnn-42 cnn-42 mlp-42 ac-gan-42 cnn-base-42 demo; do
+    uv run --no-sync rir.py inspect -c "$run" --save "$run-info"
+    uv run --no-sync rir.py evaluate full-noise -c "$run" --mode all --save "$run"
+  done
+
+  for run in temporal-cnn-42 cnn-42; do
+    uv run --no-sync rir.py windows --dataset full-noise -c "$run" --save "$run-windows-full"
+  done
+
+  uv run --no-sync rir.py report data --out data/report-local
+)
+```
+
+Open `data/report-local/RESULTS.md`. The last command reads the exports in `data/reports/` and the weights in `data/checkpoints/`. You can repeat just this command to regenerate the tables and figures.
 
 To train a new model alongside the saved weights, run the following command. The original run used a GeForce RTX 4060 with the `cu132` environment. Results may vary across runs.
 
