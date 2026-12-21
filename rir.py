@@ -3,6 +3,7 @@
 import json
 import sys
 import tarfile
+from collections.abc import Mapping
 from http.client import HTTPException
 from pathlib import Path
 
@@ -25,6 +26,21 @@ seed_option = click.option(
     show_default=True,
 )
 name_option = click.option("--name", help="Name for the new dataset.")
+save_json = click.option(
+    "--save", help="Write JSON under data/reports using this name."
+)
+
+
+def write_json(data: Mapping[str, object], output: Path | None) -> None:
+    """Keep terminal output and saved JSON identical on every platform."""
+
+    text = json.dumps(data, indent=2, allow_nan=False)
+    if output is None:
+        print(text)
+    else:
+        with output.open("x", encoding="utf-8") as file:
+            print(text, file=file)
+        print(f"Saved {output}")
 
 
 @click.group()
@@ -117,12 +133,14 @@ def augment(dataset: str, name: str | None, seed: int) -> None:
 
 @cli.command()
 @click.argument("dataset")
-def audit(dataset: str) -> None:
+@save_json
+def audit(dataset: str, save: str | None) -> None:
     """Check pairs and count overlapping sources, speakers and rooms."""
 
     from model.data.audit import audit_dataset
 
-    print(json.dumps(audit_dataset(storage.dataset(dataset)), indent=2))
+    output = storage.report(save, "json") if save is not None else None
+    write_json(audit_dataset(storage.dataset(dataset)), output)
 
 
 @cli.command()
@@ -151,14 +169,16 @@ def train(
 
 @cli.command()
 @checkpoint_option
-def inspect(checkpoint: str) -> None:
+@save_json
+def inspect(checkpoint: str, save: str | None) -> None:
     """Check that the weights fit and print the model settings."""
 
     from model.checkpoints import read_checkpoint
 
+    output = storage.report(save, "json") if save is not None else None
     weights = read_checkpoint(checkpoint)
     weights.build()
-    print(json.dumps(weights.describe(), indent=2, allow_nan=False))
+    write_json(weights.describe(), output)
 
 
 @cli.command()
@@ -209,7 +229,7 @@ def evaluate(
 @click.option("--dataset", help="Compare test pairs instead of a single file.")
 @checkpoint_option
 @limit_option
-@click.option("--save", help="Write JSON under data/reports using this name.")
+@save_json
 def windows(
     audio: Path | None,
     dataset: str | None,
@@ -228,13 +248,7 @@ def windows(
 
     output = storage.report(save, "json") if save is not None else None
     report = window_report(checkpoint, audio, dataset, limit)
-    text = json.dumps(report, indent=2, allow_nan=False)
-    if output is None:
-        print(text)
-    else:
-        with output.open("x", encoding="utf-8") as file:
-            print(text, file=file)
-        print(f"Saved {output}")
+    write_json(report, output)
 
 
 @cli.command("apply-rir")
