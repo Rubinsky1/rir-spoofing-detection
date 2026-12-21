@@ -73,3 +73,14 @@ train,a,1,hall,1,a.wav,a-wet.wav
 train,b,2,hall,1,b.wav,b-wet.wav
 test,c,3,hall,1,c.wav,c-wet.wav
 ```
+
+## Rebuild the VOiCES report
+
+The report uses the saved evaluations from all six checkpoints, including both full window comparisons. It skips the pilot. The weights alone are insufficient.
+
+```sh
+uv sync --locked --extra cpu --extra report
+uv run --no-sync rir.py report
+```
+
+Use your CUDA extra in place of `cpu` on a training machine. The command reads `data/reports/` and `data/checkpoints/` and writes to `data/report/`. To use a copied results folder, pass its path after `report`. The `--no-plots` option works without the `report` extra.

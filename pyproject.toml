@@ -21,6 +21,7 @@ cu132 = [
   "torch ==2.15.0; (sys_platform == 'linux' and platform_machine == 'x86_64') or (sys_platform == 'win32' and platform_machine == 'AMD64')",
   "torchaudio ==2.11.1; (sys_platform == 'linux' and platform_machine == 'x86_64') or (sys_platform == 'win32' and platform_machine == 'AMD64')",
 ]
+report = ["matplotlib >=3.10,<4"]
 
 [dependency-groups]
 dev = ["mypy >=2.4.1,<3", "ruff >=0.17.6,<1"]
