@@ -11,8 +11,13 @@ def figures(out: Path, scores: dict, results: list[dict]) -> None:
     try:
         from matplotlib.figure import Figure
         from matplotlib.ticker import PercentFormatter
-    except ImportError as exc:
-        raise ValueError("Install matplotlib or use --no-plots") from exc
+    except ModuleNotFoundError as exc:
+        if exc.name != "matplotlib":
+            raise
+        print(
+            "Tables only. Add --extra report to your uv sync command for plots."
+        )
+        return
 
     def save(fig: Figure, name: str) -> None:
         for ext in ("pdf", "png", "svg"):

@@ -61,20 +61,23 @@ def status() -> None:
 @click.argument(
     "root",
     type=click.Path(path_type=Path, file_okay=False, exists=True),
-    default=storage.DATA,
+    required=False,
 )
 @click.option("--out", type=click.Path(path_type=Path, file_okay=False))
 @click.option("--unseen", type=click.Path(path_type=Path, file_okay=False))
 @click.option("--no-plots", is_flag=True, help="Skip the Matplotlib figures.")
 def report(
-    root: Path, out: Path | None, unseen: Path | None, no_plots: bool
+    root: Path | None, out: Path | None, unseen: Path | None, no_plots: bool
 ) -> None:
-    """Summarize the six VOiCES runs under ROOT (default data/)."""
+    """Render the saved VOiCES results or recalculate from ROOT.
+
+    Pass 'data' to read your own reports/ and checkpoints/ directories."""
 
     from analysis.report import generate
 
     try:
-        generate(root, out or root / "report", not no_plots, unseen)
+        destination = out or (root or storage.DATA) / "report"
+        generate(root, destination, not no_plots, unseen)
     except KeyError as exc:
         raise click.ClickException(f"Missing report field {exc}") from exc
 
