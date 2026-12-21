@@ -37,12 +37,36 @@ def cli() -> None:
 @cli.command()
 def status() -> None:
     """List local datasets, checkpoints and reports."""
+
     storage.inventory()
+
+
+@cli.command()
+@click.argument(
+    "root",
+    type=click.Path(path_type=Path, file_okay=False, exists=True),
+    default=storage.DATA,
+)
+@click.option("--out", type=click.Path(path_type=Path, file_okay=False))
+@click.option("--unseen", type=click.Path(path_type=Path, file_okay=False))
+@click.option("--no-plots", is_flag=True, help="Skip the Matplotlib figures.")
+def report(
+    root: Path, out: Path | None, unseen: Path | None, no_plots: bool
+) -> None:
+    """Summarize the six VOiCES runs under ROOT (default data/)."""
+
+    from analysis.report import generate
+
+    try:
+        generate(root, out or root / "report", not no_plots, unseen)
+    except KeyError as exc:
+        raise click.ClickException(f"Missing report field {exc}") from exc
 
 
 @cli.command("fetch-rir")
 def fetch_rir() -> None:
     """Get just the demo room impulse from the VOiCES archive."""
+
     from model.voices.download import fetch_rir as fetch
 
     fetch()
@@ -73,6 +97,7 @@ def prepare(
     download: bool,
 ) -> None:
     """Prepare voices, libririr (1-25 pairs) or data/raw/SOURCE/pairs.csv."""
+
     from model.data import prepare as datasets
 
     datasets.prepare(source, name, limit, offset, seed, download)
@@ -84,6 +109,7 @@ def prepare(
 @seed_option
 def augment(dataset: str, name: str | None, seed: int) -> None:
     """Create DATASET-noise with babble, music and TV variants."""
+
     from model.data import prepare as datasets
 
     datasets.augment(dataset, name, seed)
@@ -93,6 +119,7 @@ def augment(dataset: str, name: str | None, seed: int) -> None:
 @click.argument("dataset")
 def audit(dataset: str) -> None:
     """Check pairs and count overlapping sources, speakers and rooms."""
+
     from model.data.audit import audit_dataset
 
     print(json.dumps(audit_dataset(storage.dataset(dataset)), indent=2))
@@ -116,6 +143,7 @@ def train(
     init: str | None,
 ) -> None:
     """Fit on DATASET and save the best validation weights as RUN."""
+
     from model.training.fit import train_model
 
     train_model(dataset, run, arch, epochs, seed, init)
@@ -125,6 +153,7 @@ def train(
 @checkpoint_option
 def inspect(checkpoint: str) -> None:
     """Check that the weights fit and print the model settings."""
+
     from model.checkpoints import read_checkpoint
 
     weights = read_checkpoint(checkpoint)
@@ -139,6 +168,7 @@ def inspect(checkpoint: str) -> None:
 @checkpoint_option
 def predict(files: tuple[Path, ...], checkpoint: str) -> None:
     """Score one or more files using the first four seconds."""
+
     from analysis.predict import predict_files
     from model.checkpoints import read_checkpoint
     from model.inference import Scorer
@@ -168,6 +198,7 @@ def evaluate(
     save: str | None,
 ) -> None:
     """Score test pairs. Use --mode all for all three recording conditions."""
+
     from analysis.evaluate import evaluate_modes
 
     evaluate_modes(dataset, checkpoint, mode, limit, save)
@@ -187,6 +218,7 @@ def windows(
     save: str | None,
 ) -> None:
     """Compare first-window, mean and majority decisions offline."""
+
     if (audio is None) == (dataset is None):
         raise click.UsageError("Choose one file or --dataset NAME")
     if limit is not None and dataset is None:
@@ -210,6 +242,7 @@ def windows(
 @click.argument("name")
 def apply_rir(audio: Path, name: str) -> None:
     """Add the demo impulse and save data/reports/NAME.wav."""
+
     from analysis.apply_rir import apply_rir as convolve
 
     output = storage.report(name, "wav")
@@ -226,6 +259,7 @@ def apply_rir(audio: Path, name: str) -> None:
 )
 def serve(checkpoint: str, port: int) -> None:
     """Serve the built web app and its local API."""
+
     from backend.server import serve as start
 
     start(checkpoint, port)
