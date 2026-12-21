@@ -13,6 +13,9 @@ from analysis.report_data import (
     write_csv,
 )
 from analysis.report_figures import figures
+from model.storage import DATA
+
+SUMMARY = "voices-summary.json"
 
 
 def markdown(
@@ -147,17 +150,10 @@ def write_notes(
     (out / "NOTES.md").write_text("\n".join(notes) + "\n", encoding="utf-8")
 
 
-def generate(
-    root: Path, out: Path, plots: bool = True, unseen: Path | None = None
-) -> None:
-    """Collect the full runs only, skipping the earlier pilot evaluations."""
+def collect(root: Path) -> dict:
+    """Check all six sets of predictions before summarizing a local run."""
 
     reports = root / "reports"
-    if (out / "rir.py").is_file() or out.resolve() in (
-        root.resolve(),
-        reports.resolve(),
-    ):
-        raise ValueError("Choose a separate output directory")
     audit_path = reports / "full-noise-audit.json"
     audit = json.loads(audit_path.read_text(encoding="utf-8-sig"))
     pairs = audit["test"]["pairs"]
@@ -167,24 +163,71 @@ def generate(
     rows: list[dict] = []
     runs: list[dict] = []
     results: list[dict] = []
-    scores = {}
     for run in RUNS:
         group = [
             classify(reports / f"{run}-{mode}.csv", run, mode, pairs)
             for mode in MODES
         ]
         rows.extend(group)
-        scores[run] = [row["accuracy_pct"] for row in group]
-        runs.append(checkpoint(root, run, scores[run]))
+        scores = [row["accuracy_pct"] for row in group]
+        runs.append(checkpoint(root, run, scores))
         if run in WINDOWED:
             path = reports / f"{run}-windows-full.json"
             results.extend(windows(path, run, group[0]))
+
+    return dict(
+        audit=audit, classification=rows, checkpoints=runs, windowing=results
+    )
+
+
+def generate(
+    root: Path | None, out: Path, plots: bool = True, unseen: Path | None = None
+) -> None:
+    """Use the archived counts only when the caller supplied no input folder."""
+
+    source = root or DATA
+    if (out / "rir.py").is_file() or out.resolve() in (
+        DATA.resolve(),
+        source.resolve(),
+        (source / "reports").resolve(),
+    ):
+        raise ValueError("Choose a separate output directory")
+
+    if root is None:
+        print("Using the saved VOiCES summary. No recordings were evaluated.")
+        summary = json.loads((DATA / SUMMARY).read_text(encoding="utf-8"))
+    else:
+        try:
+            summary = collect(root)
+        except FileNotFoundError as exc:
+            raise ValueError(
+                f"Missing {exc.filename}. See RESULTS.md for the full run "
+                "or omit ROOT to use the saved VOiCES summary."
+            ) from exc
+        print(f"Calculated results from {root / 'reports'}")
+
+    audit = summary["audit"]
+    rows = summary["classification"]
+    runs = summary["checkpoints"]
+    results = summary["windowing"]
+    # Figure labels follow MODES, even if the rows in the file were reordered.
+    by_condition = {
+        (r["checkpoint"], r["condition"]): r["accuracy_pct"] for r in rows
+    }
+    scores = {run: [by_condition[run, mode] for mode in MODES] for run in RUNS}
 
     out.mkdir(parents=True, exist_ok=True)
     write_csv(out / "classification.csv", rows)
     write_csv(out / "checkpoints.csv", runs)
     write_csv(out / "windowing.csv", results)
-    (out / audit_path.name).write_bytes(audit_path.read_bytes())
+    (out / "full-noise-audit.json").write_text(
+        json.dumps(audit, indent=2) + "\n", encoding="utf-8"
+    )
+    if root is not None:
+        (out / SUMMARY).write_text(
+            json.dumps(summary, indent=2, allow_nan=False) + "\n",
+            encoding="utf-8",
+        )
     markdown(out, audit, scores, runs, results)
     write_notes(out, audit, results, unseen)
     if plots:

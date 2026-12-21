@@ -6,6 +6,7 @@ import json
 import sys
 from pathlib import Path
 from statistics import mean
+from typing import Any
 
 # Only these four models were trained on the same augmented split.
 MODELS = {
@@ -61,7 +62,7 @@ def classify(path: Path, run: str, mode: str, pairs: int) -> dict:
         recordings=2 * pairs,
         real_correct=tn,
         false_alarms=pairs - tn,
-        spoof_corret=tp,
+        spoof_correct=tp,
         misses=pairs - tp,
         accuracy_pct=100 * (tn + tp) / (2 * pairs),
         real_recall_pct=100 * tn / pairs,
@@ -75,9 +76,9 @@ def checkpoint(root: Path, run: str, scores: list[float]) -> dict:
 
     weights = root / "checkpoints" / f"{run}.pth"
     info = root / "reports" / f"{run}-info.json"
-    training = {}
+    training: dict[str, Any] = {}
     if info.exists():
-        training = json.loads(info.read_text("utf-8"))["training"] or {}
+        training = json.loads(info.read_text("utf-8-sig"))["training"] or {}
     elif run != "demo":
         print(f"Missing {info.name}. Leaving metadata blank.", file=sys.stderr)
 
@@ -98,7 +99,7 @@ def checkpoint(root: Path, run: str, scores: list[float]) -> dict:
 def windows(path: Path, run: str, standard: dict) -> list[dict]:
     """Report voting coverage separately because tied votes have no label."""
 
-    data = json.loads(path.read_text("utf-8"))
+    data = json.loads(path.read_text("utf-8-sig"))
     n = 2 * data["pairs"]
     methods = data["methods"]
     if (data["name"], data["input"], n) != (

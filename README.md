@@ -53,12 +53,13 @@ mkdir -p data/raw
 ln -s /absolute/path/to/VOiCES_devkit data/raw/voices
 ```
 
-| Directory           | Contents                                         |
-| ------------------- | ------------------------------------------------ |
-| `data/raw/`         | Downloads or links to existing collections       |
-| `data/datasets/`    | Prepared pairs and their metadata                |
-| `data/checkpoints/` | `demo.pth` and your named training runs          |
-| `data/reports/`     | CSV scores, window comparisons and rendered WAVs |
+| Directory           | Contents                                        |
+| ------------------- | ----------------------------------------------- |
+| `data/raw/`         | Downloads or links to existing collections      |
+| `data/datasets/`    | Prepared pairs and their metadata               |
+| `data/checkpoints/` | Six included checkpoints and your training runs |
+| `data/reports/`     | Local evaluations, audits and rendered WAVs     |
+| `data/report/`      | Generated tables, notes and figures             |
 
 Run `uv run --no-sync rir.py status` for names or `uv run --no-sync rir.py --help` for commands.
 
@@ -74,13 +75,15 @@ train,b,2,hall,1,b.wav,b-wet.wav
 test,c,3,hall,1,c.wav,c-wet.wav
 ```
 
-## Rebuild the VOiCES report
+## View the VOiCES results
 
-The report uses the saved evaluations from all six checkpoints, including both full window comparisons. It skips the pilot. The weights alone are insufficient.
+After the CPU setup, run `uv run --no-sync rir.py report` and open `data/report/RESULTS.md`. This uses the [saved summary](data/voices-summary.json) of our six runs. It works offline without downloading VOiCES or running the models.
+
+For figures, add the `report` extra to your environment. Keep your CUDA extra in place of `cpu` if you use one.
 
 ```sh
 uv sync --locked --extra cpu --extra report
 uv run --no-sync rir.py report
 ```
 
-Use your CUDA extra in place of `cpu` on a training machine. The command reads `data/reports/` and `data/checkpoints/` and writes to `data/report/`. To use a copied results folder, pass its path after `report`. The `--no-plots` option works without the `report` extra.
+To calculate the tables from your own evaluations, follow the [full run](RESULTS.md#repeat-the-evaluation). Passing a folder after `report` tells it to read that folder's `reports/` and `checkpoints/`.

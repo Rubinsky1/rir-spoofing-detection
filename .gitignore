@@ -337,6 +337,12 @@ dataset_voices
 
 # The demo weights travel with the app. All other data stays on this machine.
 /data/*
+!/data/voices-summary.json
 !/data/checkpoints/
 /data/checkpoints/*
 !/data/checkpoints/demo.pth
+!/data/checkpoints/cnn-42.pth
+!/data/checkpoints/temporal-cnn-42.pth
+!/data/checkpoints/mlp-42.pth
+!/data/checkpoints/ac-gan-42.pth
+!/data/checkpoints/cnn-base-42.pth

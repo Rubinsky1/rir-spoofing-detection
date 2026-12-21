@@ -73,5 +73,5 @@ check_untyped_defs = true
 warn_unused_ignores = true
 
 [[tool.mypy.overrides]]
-module = ["soundfile", "soundfile.*", "scipy", "scipy.*"]
+module = ["soundfile", "soundfile.*", "scipy", "scipy.*", "matplotlib.*"]
 ignore_missing_imports = true
