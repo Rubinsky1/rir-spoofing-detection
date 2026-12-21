@@ -214,7 +214,7 @@ def generate(
     by_condition = {
         (r["checkpoint"], r["condition"]): r["accuracy_pct"] for r in rows
     }
-    scores = {run: [by_condition[run, mode] for mode in MODES] for run in runs}
+    scores = {run: [by_condition[run, mode] for mode in MODES] for run in RUNS}
 
     out.mkdir(parents=True, exist_ok=True)
     write_csv(out / "classification.csv", rows)
