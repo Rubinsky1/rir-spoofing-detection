@@ -14,6 +14,18 @@ npm start
 
 Open <http://127.0.0.1:3001>. Upload a WAV or record, then choose **Analyse**. The `demo` CNN is included. For the optional **extra RIR** button, run `uv run --no-sync rir.py fetch-rir` and reload.
 
+## Check a recording from the terminal
+
+The six [evaluated checkpoints](RESULTS.md) are included. For a CPU-only check, run `uv sync --locked --extra cpu` once. You can skip Node.js and the VOiCES download.
+
+```sh
+uv run --no-sync rir.py inspect -c temporal-cnn-42
+uv run --no-sync rir.py predict -c temporal-cnn-42 clip.wav
+uv run --no-sync rir.py windows -c temporal-cnn-42 clip.wav
+```
+
+Replace `clip.wav` with your own recording. `predict` scores the first four seconds on a 0&mdash;100 scale. `windows` compares the first window, mean score and majority vote offline, with scores on a 0&mdash;1 scale. A score of 50 (0.5) or higher gives a spoof prediction.
+
 ## Train a detector
 
 For an NVIDIA GPU on Linux or Windows (x86-64), replace the CPU setup with `uv sync --locked --extra cu132` (CUDA 13.2) or `uv sync --locked --extra cu126` (CUDA 12.6). Training needs no Node.js.
@@ -48,7 +60,7 @@ ln -s /absolute/path/to/VOiCES_devkit data/raw/voices
 | `data/checkpoints/` | `demo.pth` and your named training runs          |
 | `data/reports/`     | CSV scores, window comparisons and rendered WAVs |
 
-Run `uv run --no-sync rir.py status` for names or `uv run --no-sync rir.py --help` for commands. Use `uv run --no-sync rir.py windows clip.wav` to compare first, mean and majority decisions offline.
+Run `uv run --no-sync rir.py status` for names or `uv run --no-sync rir.py --help` for commands.
 
 ## Other datasets
 
@@ -61,3 +73,14 @@ train,a,1,hall,1,a.wav,a-wet.wav
 train,b,2,hall,1,b.wav,b-wet.wav
 test,c,3,hall,1,c.wav,c-wet.wav
 ```
+
+## Rebuild the VOiCES report
+
+The report uses the saved evaluations from all six checkpoints, including both full window comparisons. It skips the pilot. The weights alone are insufficient.
+
+```sh
+uv sync --locked --extra cpu --extra report
+uv run --no-sync rir.py report
+```
+
+Use your CUDA extra in place of `cpu` on a training machine. The command reads `data/reports/` and `data/checkpoints/` and writes to `data/report/`. To use a copied results folder, pass its path after `report`. The `--no-plots` option works without the `report` extra.
