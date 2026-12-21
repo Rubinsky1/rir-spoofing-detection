@@ -15,7 +15,7 @@ def figures(out: Path, scores: dict, results: list[dict]) -> None:
         raise ValueError("Install matplotlib or use --no-plots") from exc
 
     def save(fig: Figure, name: str) -> None:
-        for ext in ("png", "svg"):
+        for ext in ("pdf", "png", "svg"):
             fig.savefig(out / f"{name}.{ext}", dpi=300, bbox_inches="tight")
 
     colors = ("#13548a", "#c7561d", "#007b71")
