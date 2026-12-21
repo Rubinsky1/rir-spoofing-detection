@@ -335,3 +335,8 @@ pyrightconfig.json
 VOiCES_devkit/
 dataset_voices
 
+# The demo weights travel with the app. All other data stays on this machine.
+/data/*
+!/data/checkpoints/
+/data/checkpoints/*
+!/data/checkpoints/demo.pth

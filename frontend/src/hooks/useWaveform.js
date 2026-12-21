@@ -1,32 +1,35 @@
 import { useEffect, useState } from "react";
+import { waveformPeaks } from "../audio/waveform.js";
+import { MAX_UPLOAD_BYTES } from "../api/contract.js";
 
-const BUCKETS = 900;
-
-// Decodeert het bestand en geeft per bucket de maximale amplitude terug.
+/** Decode a file for display and ignore results from previous files. */
 export function useWaveform(file) {
   const [state, setState] = useState({ peaks: null, duration: 0, error: null });
 
   useEffect(() => {
     let cancelled = false;
     setState({ peaks: null, duration: 0, error: null });
-    if (!file) return undefined;
+
+    if (!file) return;
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setState({
+        peaks: null,
+        duration: 0,
+        error: "The audio exceeds 100 MiB.",
+      });
+      return;
+    }
 
     (async () => {
-      const ctx = new AudioContext();
+      let context;
+
       try {
-        const decoded = await ctx.decodeAudioData(await file.arrayBuffer());
-        const data = decoded.getChannelData(0);
-        const step = Math.floor(data.length / BUCKETS) || 1;
-        const peaks = new Float32Array(BUCKETS);
-        for (let i = 0; i < BUCKETS; i++) {
-          let max = 0;
-          for (let j = i * step; j < (i + 1) * step && j < data.length; j++) {
-            max = Math.max(max, Math.abs(data[j]));
-          }
-          peaks[i] = max;
-        }
-        if (!cancelled)
-          setState({ peaks, duration: decoded.duration, error: null });
+        context = new AudioContext();
+        const decoded = await context.decodeAudioData(await file.arrayBuffer());
+        if (cancelled) return;
+        const peaks = waveformPeaks(decoded.getChannelData(0));
+
+        setState({ peaks, duration: decoded.duration, error: null });
       } catch {
         if (!cancelled)
           setState({
@@ -35,7 +38,10 @@ export function useWaveform(file) {
             error: "Waveform unavailable",
           });
       } finally {
-        ctx.close();
+        // Some browsers reject closing an already closed audio context.
+        if (context && context.state !== "closed") {
+          await context.close().catch(console.error);
+        }
       }
     })();
 

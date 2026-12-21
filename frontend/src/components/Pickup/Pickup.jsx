@@ -1,15 +1,16 @@
 import { useRef, useState } from "react";
 import styles from "./Pickup.module.css";
 
-// Bestandskiezer: groot in het midden als er nog geen bestanden zijn, compact als knop erna.
+/** Select or drop audio files; use a compact button in a populated session. */
 export default function Pickup({ onFiles, compact = false }) {
   const inputRef = useRef(null);
   const [dragging, setDragging] = useState(false);
 
   const handleFiles = (fileList) => {
     const files = Array.from(fileList ?? []).filter(
-      (f) => f.type.startsWith("audio/") || /\.wav$/i.test(f.name),
+      (file) => file.type.startsWith("audio/") || /\.wav$/i.test(file.name),
     );
+
     if (files.length) onFiles(files);
   };
 
@@ -20,9 +21,10 @@ export default function Pickup({ onFiles, compact = false }) {
       accept="audio/*,.wav"
       multiple
       hidden
-      onChange={(e) => {
-        handleFiles(e.target.files);
-        e.target.value = "";
+      onChange={(event) => {
+        handleFiles(event.target.files);
+        // Clear the input so the same file can be selected again.
+        event.target.value = "";
       }}
     />
   );
@@ -45,21 +47,19 @@ export default function Pickup({ onFiles, compact = false }) {
     <div
       className={`${styles.pickup} ${dragging ? styles.dragging : ""}`}
       onClick={() => inputRef.current.click()}
-      onDragOver={(e) => {
-        e.preventDefault();
+      onDragOver={(event) => {
+        event.preventDefault();
         setDragging(true);
       }}
       onDragLeave={() => setDragging(false)}
-      onDrop={(e) => {
-        e.preventDefault();
+      onDrop={(event) => {
+        event.preventDefault();
         setDragging(false);
-        handleFiles(e.dataTransfer.files);
+        handleFiles(event.dataTransfer.files);
       }}
     >
       <div className={styles.icon}>🎵</div>
-      <p className={styles.text}>
-        Drag one or more audio files here
-      </p>
+      <p className={styles.text}>Drag one or more audio files here</p>
       <span className={styles.button}>Upload audio</span>
       {input}
     </div>

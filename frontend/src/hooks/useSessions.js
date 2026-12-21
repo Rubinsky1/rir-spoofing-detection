@@ -1,132 +1,80 @@
-import { useCallback, useState } from "react";
+import { useState } from "react";
+import { analyseFile } from "../api/audio.js";
+import {
+  addSession,
+  closeSession,
+  initialWorkspace,
+  isBusy,
+  newItem,
+  updateItems,
+} from "../sessions/state.js";
+import { createAnalysisQueue } from "../sessions/analysisQueue.js";
 
-let counter = 0;
-
-function newSession() {
-  counter += 1;
-  return { id: crypto.randomUUID(), name: `Session ${counter}`, items: [] };
-}
-
-function newItem(file) {
-  return {
-    id: crypto.randomUUID(),
-    file,
-    status: "idle",
-    result: null,
-    error: null,
-  };
-}
-
-// Afgeleide status van een sessie op basis van de bestanden.
-export function sessionStatus(session) {
-  const { items } = session;
-  if (items.some((i) => i.status === "analysing")) return "analysing";
-  if (items.some((i) => i.status === "error")) return "error";
-  if (items.length > 0 && items.every((i) => i.status === "done"))
-    return "done";
-  return "idle";
-}
-
+/** Connect the workspace to React and send analysis results back to their file. */
 export function useSessions() {
-  const [sessions, setSessions] = useState(() => [newSession()]);
-  const [activeId, setActiveId] = useState(() => sessions[0].id);
+  const [queue] = useState(createAnalysisQueue);
+  const [state, setState] = useState(initialWorkspace);
+  const { sessions, activeId } = state;
+  const activeSession = sessions.find((session) => session.id === activeId);
 
-  const updateItem = useCallback((sessionId, itemId, patch) => {
-    setSessions((list) =>
-      list.map((s) =>
-        s.id === sessionId
-          ? {
-              ...s,
-              items: s.items.map((i) =>
-                i.id === itemId ? { ...i, ...patch } : i,
-              ),
-            }
-          : s,
-      ),
+  /** Apply changes to the latest file list, even after switching sessions. */
+  function changeItems(sessionId, change) {
+    setState((current) => updateItems(current, sessionId, change));
+  }
+
+  /** Create IDs once, outside the state updater that React may call twice. */
+  function addFiles(files) {
+    const added = files.map(newItem);
+    changeItems(activeId, (items) => [...items, ...added]);
+  }
+
+  /** Discard pending uploads when closing the entire session. */
+  function removeSession(id) {
+    queue.removeSession(id);
+    setState((current) => closeSession(current, id));
+  }
+
+  /** Remove a file from both the waiting list and the visible workspace. */
+  function removeItem(itemId) {
+    queue.removeItem(itemId);
+    changeItems(activeId, (items) =>
+      items.filter((item) => item.id !== itemId),
     );
-  }, []);
+  }
 
-  const addSession = useCallback(() => {
-    const s = newSession();
-    setSessions((list) => [...list, s]);
-    setActiveId(s.id);
-  }, []);
+  /** Update only the file associated with this request. */
+  function analyseItem(item) {
+    function update(patch) {
+      changeItems(activeId, (items) =>
+        items.map((row) => (row.id === item.id ? { ...row, ...patch } : row)),
+      );
+    }
 
-  const removeSession = useCallback(
-    (id) => {
-      const rest = sessions.filter((s) => s.id !== id);
-      if (rest.length === 0) {
-        const s = newSession();
-        setSessions([s]);
-        setActiveId(s.id);
-        return;
-      }
-      setSessions(rest);
-      if (id === activeId) setActiveId(rest[rest.length - 1].id);
-    },
-    [sessions, activeId],
-  );
-
-  const addFiles = useCallback((sessionId, files) => {
-    const items = files.map(newItem);
-    setSessions((list) =>
-      list.map((s) =>
-        s.id === sessionId ? { ...s, items: [...s.items, ...items] } : s,
-      ),
-    );
-  }, []);
-
-  const removeItem = useCallback((sessionId, itemId) => {
-    setSessions((list) =>
-      list.map((s) =>
-        s.id === sessionId
-          ? { ...s, items: s.items.filter((i) => i.id !== itemId) }
-          : s,
-      ),
-    );
-  }, []);
-
-  const analyseItem = useCallback(
-    async (sessionId, item) => {
-      updateItem(sessionId, item.id, {
-        status: "analysing",
-        result: null,
-        error: null,
-      });
+    update({ status: "queued", result: null, error: null });
+    return queue.enqueue(activeId, item.id, async () => {
       try {
-        const res = await fetch("/api/analyse", {
-          method: "POST",
-          headers: { "X-Filename": encodeURIComponent(item.file.name) },
-          body: item.file,
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Analysis failed");
-        updateItem(sessionId, item.id, { status: "done", result: data });
-      } catch (err) {
-        updateItem(sessionId, item.id, { status: "error", error: err.message });
+        const result = await analyseFile(item.file, (upload) =>
+          update({ status: "analysing", upload }),
+        );
+        update({ status: "done", result });
+      } catch (error) {
+        update({ status: "error", error: error.message, upload: undefined });
       }
-    },
-    [updateItem],
-  );
+    });
+  }
 
-  // Analyseert alle bestanden van de sessie tegelijk.
-  const analyseAll = useCallback(
-    (session) =>
-      Promise.all(
-        session.items
-          .filter((i) => i.status !== "analysing")
-          .map((i) => analyseItem(session.id, i)),
-      ),
-    [analyseItem],
-  );
-
-  const activeSession = sessions.find((s) => s.id === activeId);
+  /** Mark the full selection as busy while the requests run one at a time. */
+  function analyseAll() {
+    const ready = activeSession.items.filter((item) => !isBusy(item));
+    return Promise.all(ready.map(analyseItem));
+  }
 
   return {
     sessions,
     activeSession,
-    setActiveId,
-    addSession,
+    selectSession: (id) =>
+      setState((current) => ({ ...current, activeId: id })),
+    addSession: () => setState(addSession),
     removeSession,
     addFiles,
     removeItem,

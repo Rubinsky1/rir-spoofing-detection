@@ -1,75 +1,63 @@
-# RIR Spoofing Detection
+# RIR spoofing detection
 
-Audio Processing & Indexing final project. We use a CNN to detect whether room acoustics were digitally added to a speech recording.
+Did the room acoustics come from a physical recording or a digitally added room impulse response (RIR)? Our detector scores the first four seconds of speech. A high score suggests added reverb. It cannot prove manipulation.
 
-## Run the application
+## Run locally
 
-Requirements: [Node.js](https://nodejs.org/) 24 LTS (or compatible 22/26 LTS), npm and [uv](https://docs.astral.sh/uv/getting-started/installation/).
+Use [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org/) 24. Run these commands from the repository root.
 
-From the repository root:
-
-```bash
+```sh
 uv sync --locked --extra cpu
 npm ci
-npm run dev:backend
+npm start
 ```
 
-In another terminal:
+Open <http://127.0.0.1:3001>. Upload a WAV or record, then choose **Analyse**. The `demo` CNN is included. For the optional **extra RIR** button, run `uv run --no-sync rir.py fetch-rir` and reload.
 
-```bash
-npm run dev:frontend
+## Train a detector
+
+For an NVIDIA GPU on Linux or Windows (x86-64), replace the CPU setup with `uv sync --locked --extra cu132` (CUDA 13.2) or `uv sync --locked --extra cu126` (CUDA 12.6). Training needs no Node.js.
+
+```sh
+uv run --no-sync rir.py prepare voices --download --limit 20 --name pilot
+uv run --no-sync rir.py augment pilot
+uv run --no-sync rir.py audit pilot-noise
+uv run --no-sync rir.py train pilot-noise trial --epochs 2
+uv run --no-sync rir.py evaluate pilot-noise -c trial --mode all --save trial
 ```
 
-Open <http://localhost:5173>. Upload a WAV or record audio using your microphone. Allow microphone access in your browser when prompted. Completed analyses can be exported as CSV.
+- **Already have [VOiCES](https://iqtlabs.github.io/voices/downloads/)?** Link the folder containing `references`, `source-16k` and `distant-16k` at `data/raw/voices`. The command reuses it.
+- **New download?** Allow 68 GiB free for download and extraction. The limit selects pairs per split after the full 27.5 GiB download. Repeat an interrupted download to resume.
+- **Full run?** Omit `--limit`, use fresh names and compare validation results before evaluating the chosen model on test speakers. Noise variants share their source. Rooms and microphones can overlap.
+- **Other detectors?** Add `--arch temporal-cnn`, `--arch mlp` or `--arch ac-gan` to training. The [GAN](https://proceedings.mlr.press/v70/odena17a.html) generates features during training. Only its discriminator scores recordings.
+- **Try the weights?** Run `npm start -- --checkpoint trial` or `uv run --no-sync rir.py predict clip.wav -c trial`.
 
-To record with extra reverberation, place the extracted VOiCES devkit in `VOiCES_devkit` at the repository root, or set `VOICES_DIR` to its location before starting the backend. This adds the measured RIR from room 1, microphone 1 to an existing microphone recording; it does not replace the original room acoustics. Normal recording and analysis do not require VOiCES.
+## Where things go
 
-The included `rir_spoof_detector.pth` is the improved checkpoint. Set `RIR_CHECKPOINT` to use another compatible checkpoint. The model analyses the first four seconds, resampling to 16 kHz and padding shorter clips. Its score is not a calibrated probability or proof of manipulation.
+To use an existing devkit on Linux, link it before preparing pairs.
 
-## Dataset and training (optional)
-
-Download and extract the [VOiCES devkit](https://iqtlabs.github.io/voices/downloads/) (27.5 GiB compressed, CC BY 4.0). You can [download the archive directly](https://lab41openaudiocorpus.s3.us-east-1.amazonaws.com/VOiCES_devkit.tar.gz) or use `aws s3 cp --no-sign-request s3://lab41openaudiocorpus/VOiCES_devkit.tar.gz .`.
-
-The dataset can be on another drive. Replace `path/to/VOiCES_devkit` with the extracted directory containing `references`, `source-16k` and `distant-16k`.
-
-```bash
-uv run --no-sync python -m model.prepare_data --voices-dir "path/to/VOiCES_devkit" --output-dir .temp/voices-small --limit-per-split 20
-uv run --no-sync python -m analysis.evaluate .temp/voices-small
+```sh
+mkdir -p data/raw
+ln -s /absolute/path/to/VOiCES_devkit data/raw/voices
 ```
 
-Omit `--limit-per-split` for the full dataset. Use new output paths for each run. Use `--mode short` or `--mode leading_silence` to check robustness. These diagnostic scores may include audio used in training the checkpoint.
+| Directory           | Contents                                         |
+| ------------------- | ------------------------------------------------ |
+| `data/raw/`         | Downloads or links to existing collections       |
+| `data/datasets/`    | Prepared pairs and their metadata                |
+| `data/checkpoints/` | `demo.pth` and your named training runs          |
+| `data/reports/`     | CSV scores, window comparisons and rendered WAVs |
 
-To add matched babble, music and television noise (four times as many pairs including the originals):
+Run `uv run --no-sync rir.py status` for names or `uv run --no-sync rir.py --help` for commands. Use `uv run --no-sync rir.py windows clip.wav` to compare first, mean and majority decisions offline.
 
-```bash
-uv run --no-sync python -m model.augment_data --voices-dir "path/to/VOiCES_devkit" --input-dir .temp/voices-small --output-dir .temp/voices-broad
+## Other datasets
+
+- `uv run --no-sync rir.py prepare libririr` downloads ten [LibriRIR-100](https://huggingface.co/datasets/mandipgoswami/LibriRIR-100) pairs. Run `uv run --no-sync rir.py evaluate libririr`. This compares clean and convolved speech without physical room recordings.
+- For local WAV or FLAC pairs, put `pairs.csv` in `data/raw/lab/` and run `uv run --no-sync rir.py prepare lab`. Use relative filenames, separate test speakers and at least two training speakers. Test-only collections can omit room and mic. For clean diagnostics use `clean_file,convolved_file` as the last two columns and only `test` rows.
+
+```csv
+split,source,speaker,room,mic,real_file,spoofed_file
+train,a,1,hall,1,a.wav,a-wet.wav
+train,b,2,hall,1,b.wav,b-wet.wav
+test,c,3,hall,1,c.wav,c-wet.wav
 ```
-
-For GPU training, first install the CUDA 12.6 environment instead of the CPU extra:
-
-```bash
-uv sync --locked --extra cu126
-```
-
-Train on prepared data, using a new checkpoint path:
-
-```bash
-uv run --no-sync python -m model.train_detector --dataset-dir .temp/voices-broad --output .temp/experiment.pth --epochs 15
-```
-
-Training uses speaker-separated validation and evaluates the best checkpoint on the test split. Small subsets need at least two training speakers and distinct test speakers. For a meaningful result use larger, representative splits. VOiCES still covers limited rooms and microphone positions.
-
-### LIACS computing
-
-Prefer an available [student workstation](https://rel.liacs.nl/LLW); use [REL compute servers](https://rel.liacs.nl/compute) if more resources are needed. Check `w`, `nvidia-smi` and free space. Keep the environment and datasets in `/local/$USER` or `/scratch/$USER`, and use the shared uv cache where possible. Select one available GPU with `CUDA_VISIBLE_DEVICES`. Use SLURM on scheduled nodes and save checkpoints/results to durable storage.
-
-## Development
-
-```bash
-npm run build
-npm run format:check
-uv run --no-sync ruff check analysis model
-uv run --no-sync mypy
-```
-
-Use `npm run format` and `uv run --no-sync ruff format analysis model` for formatting. Keep datasets and experimental checkpoints outside Git, and commit updated lockfiles when dependencies change. npm workspaces share one root `package-lock.json`; add frontend packages with `npm install <package> --workspace frontend`.

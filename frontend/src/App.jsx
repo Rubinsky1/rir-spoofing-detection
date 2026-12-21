@@ -1,78 +1,59 @@
-import TopBar from "./components/TopBar/TopBar.jsx";
+import { useEffect, useState } from "react";
 import SessionBar from "./components/SessionBar/SessionBar.jsx";
 import Sidebar from "./components/Sidebar/Sidebar.jsx";
-import Pickup from "./components/Pickup/Pickup.jsx";
-import Player from "./components/Player/Player.jsx";
-import AnalyseButton from "./components/AnalyseButton/AnalyseButton.jsx";
-import Recorder from "./components/Recorder/Recorder.jsx";
+import Workspace from "./components/Workspace/Workspace.jsx";
 import { useSessions } from "./hooks/useSessions.js";
+import { loadDetectorInfo } from "./api/audio.js";
 import styles from "./App.module.css";
 
+/** Each session owns its recordings. The detector is shared across sessions. */
 export default function App() {
   const {
     sessions,
     activeSession,
-    setActiveId,
+    selectSession,
     addSession,
     removeSession,
     addFiles,
     removeItem,
     analyseAll,
   } = useSessions();
+  const [detector, setDetector] = useState(null);
+  const [error, setError] = useState("");
 
-  const { items } = activeSession;
-  const analysing = items.some((i) => i.status === "analysing");
+  useEffect(() => {
+    loadDetectorInfo()
+      .then(setDetector)
+      .catch(() => {
+        setError("Cannot reach the detector. Check the server and reload.");
+      });
+  }, []);
 
   return (
     <div className={styles.app}>
-      <TopBar />
+      <header className={styles.topbar}>
+        <h1 className={styles.title}>RIR Spoofing Detection</h1>
+        {detector && <span>Checkpoint · {detector.checkpoint}</span>}
+        {error && <span role="alert">{error}</span>}
+      </header>
       <div className={styles.body}>
         <SessionBar
           sessions={sessions}
           activeId={activeSession.id}
-          onSelect={setActiveId}
+          onSelect={selectSession}
           onAdd={addSession}
           onRemove={removeSession}
         />
-        <main className={items.length ? styles.mainFilled : styles.main}>
-          <div
-            className={items.length ? styles.workspace : styles.emptyWorkspace}
-          >
-            <div className={styles.actions}>
-              {items.length > 0 && (
-                <>
-                  <AnalyseButton
-                    analysing={analysing}
-                    count={items.length}
-                    onClick={() => analyseAll(activeSession)}
-                  />
-                  <Pickup
-                    compact
-                    onFiles={(f) => addFiles(activeSession.id, f)}
-                  />
-                </>
-              )}
-              <Recorder
-                key={activeSession.id}
-                onFile={(file) => addFiles(activeSession.id, [file])}
-              />
-            </div>
-            {items.length ? (
-              items.map((item) => (
-                <Player
-                  key={item.id}
-                  file={item.file}
-                  status={item.status}
-                  error={item.error}
-                  onRemove={() => removeItem(activeSession.id, item.id)}
-                />
-              ))
-            ) : (
-              <Pickup onFiles={(f) => addFiles(activeSession.id, f)} />
-            )}
-          </div>
-        </main>
-        <Sidebar items={items} />
+        {/* A new key releases the previous session's players and microphone. */}
+        <Workspace
+          key={activeSession.id}
+          items={activeSession.items}
+          extraRir={detector?.extraRir}
+          onFiles={addFiles}
+          onRemove={removeItem}
+          onAnalyse={analyseAll}
+        />
+        <Sidebar items={activeSession.items} detector={detector} />
       </div>
     </div>
   );

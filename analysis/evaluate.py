@@ -1,91 +1,142 @@
-"""Evaluate an existing checkpoint on labeled, prepared audio without training."""
+"""Evaluate an existing checkpoint on labeled audio without training."""
 
-import argparse
 import csv
+from dataclasses import dataclass, field
 from pathlib import Path
 
-from analysis.analyse import load_detector
-from model.train_detector import predict_spoof_score
+from model import storage
+from model.checkpoints import read_checkpoint
+from model.config import EVALUATION_MODES, SPOOF_THRESHOLD
+from model.data.layout import CLEAN, DatasetSplit
+from model.inference import Scorer
+from model.progress import track
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+@dataclass
+class Evaluation:
+    """Keep the per-file scores alongside the counts used in the summary."""
 
-    parser.add_argument("dataset", type=Path)
-    parser.add_argument("--split", choices=("train", "test"), default="test")
-    parser.add_argument("--limit", type=int, help="Maximum matched pairs")
-    parser.add_argument(
-        "--mode",
-        choices=("standard", "short", "leading_silence"),
-        default="standard",
+    real_correct: int = 0
+    spoofed_correct: int = 0
+    ordered: int = 0
+    rows: list[dict[str, str | float]] = field(default_factory=list)
+
+    def print_summary(self) -> None:
+        """Show the class errors and how often the spoof scores higher."""
+
+        pairs = len(self.rows) // 2
+        if self.rows[0]["actual"] == "clean":
+            print(f"Clean vs digitally convolved speech | {pairs} pairs")
+            print(f"Clean below threshold: {self.real_correct}/{pairs}")
+            print(
+                f"Convolved at or above threshold: "
+                f"{self.spoofed_correct}/{pairs}"
+            )
+            print(f"Convolved scored higher: {self.ordered}/{pairs}")
+            print("There is no matched physical room recording.")
+            return
+
+        accuracy = (self.real_correct + self.spoofed_correct) / len(self.rows)
+        print(f"Pairs: {pairs} | Accuracy: {accuracy:.2%}")
+        print(
+            f"Real:    {self.real_correct} correct, "
+            f"{pairs - self.real_correct} predicted spoofed"
+        )
+        print(
+            f"Spoofed: {self.spoofed_correct} correct, "
+            f"{pairs - self.spoofed_correct} predicted real"
+        )
+        print(f"Spoof score higher than matched real: {self.ordered}/{pairs}")
+        print(
+            "Diagnostic only: overlap with checkpoint training/validation "
+            "may be unknown."
+        )
+
+    def save_csv(self, path: Path) -> None:
+        """Create a fresh CSV, preserving the original column order."""
+
+        with path.open("x", newline="", encoding="utf-8") as file:
+            writer = csv.DictWriter(file, fieldnames=list(self.rows[0]))
+            writer.writeheader()
+            writer.writerows(self.rows)
+
+
+def evaluate_dataset(
+    scorer: Scorer,
+    dataset: Path,
+    limit: int | None,
+    csv_path: Path | None,
+    checkpoint: str,
+) -> None:
+    """Score each test pair in CSV order under one recording condition."""
+
+    source = DatasetSplit(dataset, "test")
+    pairs = source.read_pairs()[:limit]
+    result = Evaluation()
+    low, high = (
+        ("clean", "convolved")
+        if pairs[0].get("comparison") == CLEAN
+        else ("real", "spoofed")
     )
-    parser.add_argument(
-        "--csv", type=Path, help="Optional per-file scores (new file)"
-    )
+    for pair in track(pairs, f"Evaluate {scorer.preprocess.mode}"):
+        real = source.real / pair["real_file"]
+        spoofed = source.spoofed / pair["spoofed_file"]
+        real_score = scorer.score(real)
+        spoof_score = scorer.score(spoofed)
 
-    args = parser.parse_args()
+        result.real_correct += real_score < SPOOF_THRESHOLD
+        result.spoofed_correct += spoof_score >= SPOOF_THRESHOLD
+        # A spoof can score higher even when both pass the threshold.
+        result.ordered += spoof_score > real_score
 
-    if args.limit is not None and args.limit < 1:
-        parser.error("--limit must be positive")
-    if args.csv is not None and args.csv.exists():
-        parser.error(f"CSV already exists: {args.csv}")
-
-    metadata = args.dataset / f"{args.split}_metadata.csv"
-    with metadata.open(newline="", encoding="utf-8") as file:
-        pairs = list(csv.DictReader(file))[: args.limit]
-    if not pairs:
-        parser.error("No matched pairs found")
-
-    model = load_detector()
-
-    counts = [[0, 0], [0, 0]]  # actual class, predicted class
-    ordered = 0
-    rows = []
-    for pair in pairs:
-        scores = []
-        for label, directory, column in (
-            (0, "real", "real_file"),
-            (1, "spoofed", "spoofed_file"),
+        for path, score, label in (
+            (real, real_score, low),
+            (spoofed, spoof_score, high),
         ):
-            path = args.dataset / args.split / directory / pair[column]
-
-            score = predict_spoof_score(model, path, mode=args.mode)
-            predicted = int(score >= 0.5)
-
-            counts[label][predicted] += 1
-            scores.append(score)
-            rows.append(
+            result.rows.append(
                 {
                     "pair_id": pair["pair_id"],
-                    "file": str(path),
-                    "actual": directory,
-                    "prediction": "spoofed" if predicted else "real",
+                    "file": path.relative_to(dataset).as_posix(),
+                    "dataset": dataset.name,
+                    "checkpoint": checkpoint,
+                    "source": pair["source"],
+                    "actual": label,
+                    "prediction": high if score >= SPOOF_THRESHOLD else low,
                     "spoof_score": score,
-                    "mode": args.mode,
+                    "mode": scorer.preprocess.mode,
                 }
             )
 
-        ordered += scores[1] > scores[0]
-
-    tn, fp = counts[0]
-    fn, tp = counts[1]
-
-    print(f"Pairs: {len(pairs)} | Accuracy: {(tn + tp) / (2 * len(pairs)):.2%}")
-    print(f"Real:    {tn} correct, {fp} predicted spoofed")
-    print(f"Spoofed: {tp} correct, {fn} predicted real")
-
-    print(f"Spoof score higher than matched real: {ordered}/{len(pairs)}")
-    print(
-        "Diagnostic only: overlap with checkpoint training/validation "
-        "may be unknown."
-    )
-
-    if args.csv is not None:
-        with args.csv.open("x", newline="", encoding="utf-8") as file:
-            writer = csv.DictWriter(file, fieldnames=list(rows[0]))
-            writer.writeheader()
-            writer.writerows(rows)
+    result.print_summary()
+    if csv_path is not None:
+        result.save_csv(csv_path)
 
 
-if __name__ == "__main__":
-    main()
+def evaluate_modes(
+    dataset: str,
+    checkpoint: str,
+    mode: str,
+    limit: int | None,
+    save: str | None,
+) -> None:
+    """Load once and check report names before starting a long comparison."""
+
+    root = storage.dataset(dataset)
+    model = read_checkpoint(checkpoint).build()
+    modes = EVALUATION_MODES if mode == "all" else (mode,)
+    reports = {}
+    if save is not None:
+        for condition in modes:
+            suffix = f"-{condition}" if mode == "all" else ""
+            reports[condition] = storage.report(
+                storage.name(save) + suffix, "csv"
+            )
+    for condition in modes:
+        print(f"{dataset} / {checkpoint} / {condition}")
+        evaluate_dataset(
+            Scorer(model, condition),
+            root,
+            limit,
+            reports.get(condition),
+            checkpoint,
+        )

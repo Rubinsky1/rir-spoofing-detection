@@ -1,0 +1,2 @@
+.progress { display: inline-flex; align-items: center; gap: 8px; color: var(--primary); font-size: .85rem; }
+.progress progress { width: clamp(48px, 8vw, 100px); accent-color: var(--primary); }
