@@ -1,0 +1,415 @@
+{
+  "audit": {
+    "train": {
+      "pairs": 10240,
+      "speakers": 160,
+      "sources": 320,
+      "rooms": 4,
+      "room_mic_pairs": 8
+    },
+    "validation": {
+      "pairs": 2560,
+      "speakers": 40,
+      "sources": 80,
+      "rooms": 4,
+      "room_mic_pairs": 8
+    },
+    "test": {
+      "pairs": 6400,
+      "speakers": 100,
+      "sources": 200,
+      "rooms": 4,
+      "room_mic_pairs": 8
+    },
+    "train_validation_overlap": {
+      "speakers": 0,
+      "sources": 0,
+      "rooms": 4,
+      "room_mic_pairs": 8
+    },
+    "train_test_overlap": {
+      "speakers": 0,
+      "sources": 0,
+      "rooms": 4,
+      "room_mic_pairs": 8
+    },
+    "validation_test_overlap": {
+      "speakers": 0,
+      "sources": 0,
+      "rooms": 4,
+      "room_mic_pairs": 8
+    }
+  },
+  "classification": [
+    {
+      "checkpoint": "temporal-cnn-42",
+      "condition": "standard",
+      "recordings": 12800,
+      "real_correct": 5861,
+      "false_alarms": 539,
+      "spoof_correct": 5726,
+      "misses": 674,
+      "accuracy_pct": 90.5234375,
+      "real_recall_pct": 91.578125,
+      "spoof_recall_pct": 89.46875,
+      "spoof_ranked_higher_pairs": 6391
+    },
+    {
+      "checkpoint": "temporal-cnn-42",
+      "condition": "short",
+      "recordings": 12800,
+      "real_correct": 5749,
+      "false_alarms": 651,
+      "spoof_correct": 4869,
+      "misses": 1531,
+      "accuracy_pct": 82.953125,
+      "real_recall_pct": 89.828125,
+      "spoof_recall_pct": 76.078125,
+      "spoof_ranked_higher_pairs": 6393
+    },
+    {
+      "checkpoint": "temporal-cnn-42",
+      "condition": "leading_silence",
+      "recordings": 12800,
+      "real_correct": 5739,
+      "false_alarms": 661,
+      "spoof_correct": 5270,
+      "misses": 1130,
+      "accuracy_pct": 86.0078125,
+      "real_recall_pct": 89.671875,
+      "spoof_recall_pct": 82.34375,
+      "spoof_ranked_higher_pairs": 6395
+    },
+    {
+      "checkpoint": "cnn-42",
+      "condition": "standard",
+      "recordings": 12800,
+      "real_correct": 3659,
+      "false_alarms": 2741,
+      "spoof_correct": 6365,
+      "misses": 35,
+      "accuracy_pct": 78.3125,
+      "real_recall_pct": 57.171875,
+      "spoof_recall_pct": 99.453125,
+      "spoof_ranked_higher_pairs": 6369
+    },
+    {
+      "checkpoint": "cnn-42",
+      "condition": "short",
+      "recordings": 12800,
+      "real_correct": 5223,
+      "false_alarms": 1177,
+      "spoof_correct": 5850,
+      "misses": 550,
+      "accuracy_pct": 86.5078125,
+      "real_recall_pct": 81.609375,
+      "spoof_recall_pct": 91.40625,
+      "spoof_ranked_higher_pairs": 6354
+    },
+    {
+      "checkpoint": "cnn-42",
+      "condition": "leading_silence",
+      "recordings": 12800,
+      "real_correct": 6028,
+      "false_alarms": 372,
+      "spoof_correct": 5381,
+      "misses": 1019,
+      "accuracy_pct": 89.1328125,
+      "real_recall_pct": 94.1875,
+      "spoof_recall_pct": 84.078125,
+      "spoof_ranked_higher_pairs": 6363
+    },
+    {
+      "checkpoint": "mlp-42",
+      "condition": "standard",
+      "recordings": 12800,
+      "real_correct": 5729,
+      "false_alarms": 671,
+      "spoof_correct": 5181,
+      "misses": 1219,
+      "accuracy_pct": 85.234375,
+      "real_recall_pct": 89.515625,
+      "spoof_recall_pct": 80.953125,
+      "spoof_ranked_higher_pairs": 6313
+    },
+    {
+      "checkpoint": "mlp-42",
+      "condition": "short",
+      "recordings": 12800,
+      "real_correct": 6238,
+      "false_alarms": 162,
+      "spoof_correct": 2777,
+      "misses": 3623,
+      "accuracy_pct": 70.4296875,
+      "real_recall_pct": 97.46875,
+      "spoof_recall_pct": 43.390625,
+      "spoof_ranked_higher_pairs": 6269
+    },
+    {
+      "checkpoint": "mlp-42",
+      "condition": "leading_silence",
+      "recordings": 12800,
+      "real_correct": 5029,
+      "false_alarms": 1371,
+      "spoof_correct": 5555,
+      "misses": 845,
+      "accuracy_pct": 82.6875,
+      "real_recall_pct": 78.578125,
+      "spoof_recall_pct": 86.796875,
+      "spoof_ranked_higher_pairs": 6319
+    },
+    {
+      "checkpoint": "ac-gan-42",
+      "condition": "standard",
+      "recordings": 12800,
+      "real_correct": 4976,
+      "false_alarms": 1424,
+      "spoof_correct": 4420,
+      "misses": 1980,
+      "accuracy_pct": 73.40625,
+      "real_recall_pct": 77.75,
+      "spoof_recall_pct": 69.0625,
+      "spoof_ranked_higher_pairs": 6266
+    },
+    {
+      "checkpoint": "ac-gan-42",
+      "condition": "short",
+      "recordings": 12800,
+      "real_correct": 4572,
+      "false_alarms": 1828,
+      "spoof_correct": 4770,
+      "misses": 1630,
+      "accuracy_pct": 72.984375,
+      "real_recall_pct": 71.4375,
+      "spoof_recall_pct": 74.53125,
+      "spoof_ranked_higher_pairs": 6189
+    },
+    {
+      "checkpoint": "ac-gan-42",
+      "condition": "leading_silence",
+      "recordings": 12800,
+      "real_correct": 5154,
+      "false_alarms": 1246,
+      "spoof_correct": 4394,
+      "misses": 2006,
+      "accuracy_pct": 74.59375,
+      "real_recall_pct": 80.53125,
+      "spoof_recall_pct": 68.65625,
+      "spoof_ranked_higher_pairs": 6227
+    },
+    {
+      "checkpoint": "cnn-base-42",
+      "condition": "standard",
+      "recordings": 12800,
+      "real_correct": 5706,
+      "false_alarms": 694,
+      "spoof_correct": 4131,
+      "misses": 2269,
+      "accuracy_pct": 76.8515625,
+      "real_recall_pct": 89.15625,
+      "spoof_recall_pct": 64.546875,
+      "spoof_ranked_higher_pairs": 6258
+    },
+    {
+      "checkpoint": "cnn-base-42",
+      "condition": "short",
+      "recordings": 12800,
+      "real_correct": 6223,
+      "false_alarms": 177,
+      "spoof_correct": 2053,
+      "misses": 4347,
+      "accuracy_pct": 64.65625,
+      "real_recall_pct": 97.234375,
+      "spoof_recall_pct": 32.078125,
+      "spoof_ranked_higher_pairs": 6179
+    },
+    {
+      "checkpoint": "cnn-base-42",
+      "condition": "leading_silence",
+      "recordings": 12800,
+      "real_correct": 6179,
+      "false_alarms": 221,
+      "spoof_correct": 2364,
+      "misses": 4036,
+      "accuracy_pct": 66.7421875,
+      "real_recall_pct": 96.546875,
+      "spoof_recall_pct": 36.9375,
+      "spoof_ranked_higher_pairs": 6188
+    },
+    {
+      "checkpoint": "demo",
+      "condition": "standard",
+      "recordings": 12800,
+      "real_correct": 6142,
+      "false_alarms": 258,
+      "spoof_correct": 5436,
+      "misses": 964,
+      "accuracy_pct": 90.453125,
+      "real_recall_pct": 95.96875,
+      "spoof_recall_pct": 84.9375,
+      "spoof_ranked_higher_pairs": 6384
+    },
+    {
+      "checkpoint": "demo",
+      "condition": "short",
+      "recordings": 12800,
+      "real_correct": 4557,
+      "false_alarms": 1843,
+      "spoof_correct": 5962,
+      "misses": 438,
+      "accuracy_pct": 82.1796875,
+      "real_recall_pct": 71.203125,
+      "spoof_recall_pct": 93.15625,
+      "spoof_ranked_higher_pairs": 6360
+    },
+    {
+      "checkpoint": "demo",
+      "condition": "leading_silence",
+      "recordings": 12800,
+      "real_correct": 6124,
+      "false_alarms": 276,
+      "spoof_correct": 4975,
+      "misses": 1425,
+      "accuracy_pct": 86.7109375,
+      "real_recall_pct": 95.6875,
+      "spoof_recall_pct": 77.734375,
+      "spoof_ranked_higher_pairs": 6368
+    }
+  ],
+  "checkpoints": [
+    {
+      "checkpoint": "temporal-cnn-42",
+      "sha256": "1d1d340d40967959fad93e97c6fa877d2fe02d201cb2d4540485ece17442a251",
+      "selection_dataset": "full-noise",
+      "seed": 42,
+      "best_epoch": 7,
+      "validation_balanced_accuracy_pct": 87.94921875,
+      "test_mean_pct": 86.49479167
+    },
+    {
+      "checkpoint": "cnn-42",
+      "sha256": "a5f76dc24d264446dd012e6ee3e9e11ca4970638512d404dca3d9322297e27e9",
+      "selection_dataset": "full-noise",
+      "seed": 42,
+      "best_epoch": 15,
+      "validation_balanced_accuracy_pct": 83.84114583,
+      "test_mean_pct": 84.65104167
+    },
+    {
+      "checkpoint": "mlp-42",
+      "sha256": "07f64222ee4dd886b8e15434f59e5614cfb9f5815a50dfb0fc9153c897de711c",
+      "selection_dataset": "full-noise",
+      "seed": 42,
+      "best_epoch": 14,
+      "validation_balanced_accuracy_pct": 79.609375,
+      "test_mean_pct": 79.45052083
+    },
+    {
+      "checkpoint": "ac-gan-42",
+      "sha256": "b769961a2ab83269b7d7060d158fdfa6605d8269157ede95b1c65c492485aadb",
+      "selection_dataset": "full-noise",
+      "seed": 42,
+      "best_epoch": 9,
+      "validation_balanced_accuracy_pct": 74.93489583,
+      "test_mean_pct": 73.66145833
+    },
+    {
+      "checkpoint": "cnn-base-42",
+      "sha256": "67756f023a035644bd79eb2def76b18a4c0130593249ae37043d5a3e69e911bf",
+      "selection_dataset": "full",
+      "seed": 42,
+      "best_epoch": 10,
+      "validation_balanced_accuracy_pct": 87.1875,
+      "test_mean_pct": 69.41666667
+    },
+    {
+      "checkpoint": "demo",
+      "sha256": "e6227f823877decc7002ab67524d8dff9dd7ac2a5f0c95f610050f3d3004f678",
+      "selection_dataset": "unknown",
+      "seed": null,
+      "best_epoch": null,
+      "validation_balanced_accuracy_pct": null,
+      "test_mean_pct": 86.44791667
+    }
+  ],
+  "windowing": [
+    {
+      "checkpoint": "temporal-cnn-42",
+      "method": "first",
+      "recordings": 12800,
+      "correct": 11587,
+      "false_alarms": 539,
+      "misses": 674,
+      "undecided_real": 0,
+      "undecided_spoofed": 0,
+      "correct_pct_all": 90.5234375,
+      "coverage_pct": 100.0,
+      "correct_pct_decided": 90.5234375
+    },
+    {
+      "checkpoint": "temporal-cnn-42",
+      "method": "mean",
+      "recordings": 12800,
+      "correct": 11923,
+      "false_alarms": 385,
+      "misses": 492,
+      "undecided_real": 0,
+      "undecided_spoofed": 0,
+      "correct_pct_all": 93.1484375,
+      "coverage_pct": 100.0,
+      "correct_pct_decided": 93.1484375
+    },
+    {
+      "checkpoint": "temporal-cnn-42",
+      "method": "majority",
+      "recordings": 12800,
+      "correct": 11717,
+      "false_alarms": 358,
+      "misses": 456,
+      "undecided_real": 129,
+      "undecided_spoofed": 140,
+      "correct_pct_all": 91.5390625,
+      "coverage_pct": 97.8984375,
+      "correct_pct_decided": 93.50410980767695
+    },
+    {
+      "checkpoint": "cnn-42",
+      "method": "first",
+      "recordings": 12800,
+      "correct": 10024,
+      "false_alarms": 2741,
+      "misses": 35,
+      "undecided_real": 0,
+      "undecided_spoofed": 0,
+      "correct_pct_all": 78.3125,
+      "coverage_pct": 100.0,
+      "correct_pct_decided": 78.3125
+    },
+    {
+      "checkpoint": "cnn-42",
+      "method": "mean",
+      "recordings": 12800,
+      "correct": 9938,
+      "false_alarms": 2854,
+      "misses": 8,
+      "undecided_real": 0,
+      "undecided_spoofed": 0,
+      "correct_pct_all": 77.640625,
+      "coverage_pct": 100.0,
+      "correct_pct_decided": 77.640625
+    },
+    {
+      "checkpoint": "cnn-42",
+      "method": "majority",
+      "recordings": 12800,
+      "correct": 9678,
+      "false_alarms": 2566,
+      "misses": 10,
+      "undecided_real": 544,
+      "undecided_spoofed": 2,
+      "correct_pct_all": 75.609375,
+      "coverage_pct": 95.734375,
+      "correct_pct_decided": 78.97829280235025
+    }
+  ]
+}
